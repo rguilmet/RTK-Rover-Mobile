@@ -103,6 +103,9 @@ object RoverSessionRepository {
   private val _wakeLockEnabled = MutableStateFlow(true)
   val wakeLockEnabled: StateFlow<Boolean> = _wakeLockEnabled.asStateFlow()
 
+  private val _keepScreenOn = MutableStateFlow(true)
+  val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+
   private val _dataset = MutableStateFlow(SurveyFileInterop.demoSampleDataset())
   val dataset: StateFlow<SurveyDataset> = _dataset.asStateFlow()
 
@@ -208,6 +211,10 @@ object RoverSessionRepository {
 
   fun setWakeLockEnabled(enabled: Boolean) {
     _wakeLockEnabled.value = enabled
+  }
+
+  fun setKeepScreenOn(enabled: Boolean) {
+    _keepScreenOn.value = enabled
   }
 
   fun setBaseMapLayer(layer: BaseMapLayer) {

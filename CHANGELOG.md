@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.2.2] - 2026-11-28
+### Added
+- **Persistent Header Row 3 & Foreground Keep-Screen-On:**
+  - Added Row 3 (`POS` badge, `%.8f, %.8f` live Ground Tip Lat/Lon, and `H` height in `m`/`ft`) to `RoverStatusHeader` across `Link`, `Map`, and `Guide`.
+  - Added `keepScreenOn` state in `RoverSessionRepository`, window-scoped `view.keepScreenOn` handling in `RoverAppShell` (keeps screen awake only while active and automatically returns to default Android timeout/lock on close or background), and `Keep Screen On (While Active)` switch on the `Link` tab.
+
 ## [v0.2.1] - 2026-11-28
 ### Changed
 - **Phase 2.7 Polish Pass -- UI Clipping, Segment Stakeout, Rover Tile 0 Nav Parity & Persistent Header:**

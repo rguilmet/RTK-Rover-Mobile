@@ -2,7 +2,7 @@
 
 Native Kotlin + Jetpack Compose Android companion app for the [RTK_Rover](https://github.com/rguilmet/RTK_Rover) Waveshare ESP32-S3-Touch-LCD-3.5B GNSS field rover, communicating via **FICP v1.0.0** over BLE 5.0 (`Field_Instrument_Core`).
 
-## Modules & Features (`v0.2.1`)
+## Modules & Features (`v0.2.2`)
 
 - **`:fic-ble-sdk`** (`fic-ble-sdk/`): Reusable FICP v1.0.0 Android BLE Central library (`FicBleClient`, `FicFrameCodec`, `FicStateStore`, `FicStreamChannel`, `FicFileTransferClient`).
 - **`:app` (`Link` | `Map` | `Guide` w/ Persistent ANT1/ANT2 `RoverStatusHeader`)**:

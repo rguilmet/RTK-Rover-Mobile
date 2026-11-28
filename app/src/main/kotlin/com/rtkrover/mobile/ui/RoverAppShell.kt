@@ -13,18 +13,35 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.rtkrover.mobile.service.RoverSessionRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoverAppShell() {
+  val context = LocalContext.current
+  RoverSessionRepository.ensureInitialized(context)
+
+  val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
+  val view = LocalView.current
+  DisposableEffect(view, keepScreenOn) {
+    view.keepScreenOn = keepScreenOn
+    onDispose {
+      view.keepScreenOn = false
+    }
+  }
+
   var selectedTab by remember { mutableIntStateOf(0) }
   val tabs = listOf("Link", "Map", "Guide")
 

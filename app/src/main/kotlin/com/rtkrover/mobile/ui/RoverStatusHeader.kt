@@ -31,6 +31,7 @@ import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverSessionRepository
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -174,6 +175,40 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
           }
           HeaderBadge(text = "${(t.vbatMv / 100f).roundToInt() / 10f}V", bg = battColor)
         }
+      }
+
+      // Row 3: Live Ground Tip Coordinates & Height (persistent across all tabs)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        val hasPos = t != null && (abs(t.tipLat) > 0.0001 || abs(t.tipLon) > 0.0001)
+        HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A))
+        Text(
+          text = if (hasPos && t != null) {
+            String.format(Locale.US, "%.8f, %.8f", t.tipLat, t.tipLon)
+          } else {
+            "---.--------, ---.--------"
+          },
+          color = if (hasPos) Color(0xFFE2E8F0) else Color(0xFF94A3B8),
+          fontFamily = FontFamily.Monospace,
+          fontSize = 11.sp,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f)
+        )
+        val hgtStr = if (hasPos && t != null) {
+          if (useImperial) {
+            String.format(Locale.US, "H:%.2fft", t.tipHeightM * 3.280839895)
+          } else {
+            String.format(Locale.US, "H:%.3fm", t.tipHeightM)
+          }
+        } else {
+          "H:--"
+        }
+        HeaderBadge(text = hgtStr, bg = Color(0xFF1E293B))
       }
     }
   }

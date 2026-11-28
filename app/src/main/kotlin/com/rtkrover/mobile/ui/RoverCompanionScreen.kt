@@ -77,6 +77,7 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
   val ntrip by RoverSessionRepository.ntripClient.status.collectAsState()
   val ntripCfg by RoverSessionRepository.ntripConfig.collectAsState()
   val wakeLockOn by RoverSessionRepository.wakeLockEnabled.collectAsState()
+  val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
   val logs by RoverSessionRepository.logs.collectAsState()
 
   val perms = remember { requiredRuntimePermissions() }
@@ -179,6 +180,17 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
             Switch(
               checked = wakeLockOn,
               onCheckedChange = { RoverSessionRepository.setWakeLockEnabled(it) }
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("Keep Screen On (While Active)", style = MaterialTheme.typography.bodySmall)
+            Switch(
+              checked = keepScreenOn,
+              onCheckedChange = { RoverSessionRepository.setKeepScreenOn(it) }
             )
           }
         }
