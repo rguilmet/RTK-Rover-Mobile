@@ -183,15 +183,15 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        val hasPos = t != null && (abs(t.tipLat) > 0.0001 || abs(t.tipLon) > 0.0001)
+        val posTel = t?.takeIf { abs(it.tipLat) > 0.0001 || abs(it.tipLon) > 0.0001 }
         HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A))
         Text(
-          text = if (hasPos && t != null) {
-            String.format(Locale.US, "%.8f, %.8f", t.tipLat, t.tipLon)
+          text = if (posTel != null) {
+            String.format(Locale.US, "%.8f, %.8f", posTel.tipLat, posTel.tipLon)
           } else {
             "---.--------, ---.--------"
           },
-          color = if (hasPos) Color(0xFFE2E8F0) else Color(0xFF94A3B8),
+          color = if (posTel != null) Color(0xFFE2E8F0) else Color(0xFF94A3B8),
           fontFamily = FontFamily.Monospace,
           fontSize = 11.sp,
           maxLines = 1,
@@ -199,11 +199,11 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f)
         )
-        val hgtStr = if (hasPos && t != null) {
+        val hgtStr = if (posTel != null) {
           if (useImperial) {
-            String.format(Locale.US, "H:%.2fft", t.tipHeightM * 3.280839895)
+            String.format(Locale.US, "H:%.2fft", posTel.tipHeightM * 3.280839895)
           } else {
-            String.format(Locale.US, "H:%.3fm", t.tipHeightM)
+            String.format(Locale.US, "H:%.3fm", posTel.tipHeightM)
           }
         } else {
           "H:--"

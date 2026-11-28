@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.rtkrover.mobile.service.RoverSessionRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,6 +33,12 @@ import com.rtkrover.mobile.service.RoverSessionRepository
 fun RoverAppShell() {
   val context = LocalContext.current
   RoverSessionRepository.ensureInitialized(context)
+
+  val appVersion = remember(context) {
+    runCatching {
+      context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "0.3.0"
+  }
 
   val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
   val view = LocalView.current
@@ -43,7 +50,7 @@ fun RoverAppShell() {
   }
 
   var selectedTab by remember { mutableIntStateOf(0) }
-  val tabs = listOf("Link", "Map", "Guide")
+  val tabs = listOf("Link", "Map", "Guide", "Ctrl")
 
   Scaffold(
     topBar = {
@@ -52,15 +59,25 @@ fun RoverAppShell() {
           val subtitle = when (selectedTab) {
             0 -> "Link & NTRIP"
             1 -> "Parcel GIS Map"
-            else -> "Unified Stakeout"
+            2 -> "Unified Stakeout"
+            else -> "Field Book & Ctrl"
           }
-          Text(
-            text = "RTK-Rover  |  $subtitle",
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-          )
+          Column {
+            Text(
+              text = "RTK-Rover  |  $subtitle",
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = "Mobile v$appVersion",
+              fontSize = 11.sp,
+              color = Color(0xFF94A3B8),
+              maxLines = 1,
+              softWrap = false
+            )
+          }
         }
       )
     },
@@ -74,7 +91,8 @@ fun RoverAppShell() {
               val glyph = when (idx) {
                 0 -> "BLE"
                 1 -> "GIS"
-                else -> "NAV"
+                2 -> "NAV"
+                else -> "HW"
               }
               Text(glyph, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             },
@@ -99,7 +117,8 @@ fun RoverAppShell() {
         when (selectedTab) {
           0 -> RoverCompanionScreen(embedInShell = true)
           1 -> MapParcelScreen(onOpenGuideTab = { selectedTab = 2 })
-          else -> GuidanceScreen()
+          2 -> GuidanceScreen()
+          else -> ControlFieldBookScreen()
         }
       }
     }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.3.0] - 2026-11-28
+### Added
+- **Phase 2.8 -- Mobile Version Header, Crash-Safe SQLite Field Book & Hardware Control Console (`Ctrl`):**
+  - Added dynamic `Mobile vX.Y.Z` subtitle directly under the `RTK-Rover` top bar title in `RoverAppShell` and resolved the two Kotlin redundancy warnings in `RoverStatusHeader`.
+  - Added WAL-backed `FieldBookStore` (`fieldbook/FieldBookStore.kt`) persisting remote `0x85` / `0xA1` surveyed pins into SQLite (`field_book.db`), syncing `/survey_logged_pins.csv` from Rover SD (`0x32..0x34`), and exporting CSV/GeoJSON.
+  - Added dedicated 4th tab `Ctrl` (`ui/ControlFieldBookScreen.kt`) with `LOG PIN`/`ABORT` (`0x85`), E220 LoRa `4.8k/9.6k/19.2k` rate switching (`0x87`), RTCM source override (`0x88`), `REC ON/OFF` (`0x86`), `Dim Rover` (`0x20`), Screenshot, live 2D bubble level + `TARE`/`CAL MAG` (`0x89`), and `0x8A` pole geometry sync.
+  - Added `FieldBookAndPhase28Test` unit tests for `0xA1` JSON parsing and CSV/GeoJSON round-trips.
+
 ## [v0.2.2] - 2026-11-28
 ### Added
 - **Persistent Header Row 3 & Foreground Keep-Screen-On:**

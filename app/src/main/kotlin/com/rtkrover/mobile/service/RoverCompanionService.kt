@@ -20,6 +20,10 @@ import com.fic.ble.sdk.FicLogEvent
 import com.rtkrover.mobile.MainActivity
 import com.rtkrover.mobile.audio.AudioGuidanceFrame
 import com.rtkrover.mobile.audio.StakeoutAudioEngine
+import com.rtkrover.mobile.fieldbook.FieldBookInterop
+import com.rtkrover.mobile.fieldbook.FieldBookStore
+import com.rtkrover.mobile.fieldbook.SurveyResultEvent
+import com.rtkrover.mobile.fieldbook.SurveyedPinRecord
 import com.rtkrover.mobile.gis.SurveyDataset
 import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.gis.SurveyWaypoint
@@ -72,6 +76,13 @@ data class LiveGuidanceSnapshot(
   val lineLogMaxM: Double = 30.0
 )
 
+data class SurveyProgressState(
+  val active: Boolean = false,
+  val pct: Int = 0,
+  val statusMessage: String = "Idle",
+  val lastOk: Boolean? = null
+)
+
 /**
  * Process-scoped companion repository connecting `FicBleClient`, `NtripClient`,
  * `RoverTelemetry`, Phase 2.7 GIS datasets, Geodesic stakeout, and `StakeoutAudioEngine`.
@@ -87,6 +98,8 @@ object RoverSessionRepository {
   lateinit var tileManager: MapTileManager
     private set
   lateinit var audioEngine: StakeoutAudioEngine
+    private set
+  lateinit var fieldBookStore: FieldBookStore
     private set
 
   private val bullseyeHysteresis = BullseyeHysteresis()
@@ -133,6 +146,13 @@ object RoverSessionRepository {
   private val _geigerEnabled = MutableStateFlow(true)
   val geigerEnabled: StateFlow<Boolean> = _geigerEnabled.asStateFlow()
 
+  private val _surveyedPins = MutableStateFlow<List<SurveyedPinRecord>>(emptyList())
+  val surveyedPins: StateFlow<List<SurveyedPinRecord>> = _surveyedPins.asStateFlow()
+
+  private val _surveyProgress = MutableStateFlow(SurveyProgressState())
+  val surveyProgress: StateFlow<SurveyProgressState> = _surveyProgress.asStateFlow()
+
+  @Volatile private var pendingSurveyNote: String = ""
   @Volatile private var lineLogMaxM: Double = 30.0
   @Volatile private var lineAudioFadeM: Double = 10.0
 
@@ -147,6 +167,8 @@ object RoverSessionRepository {
       }
       tileManager = MapTileManager(appCtx)
       audioEngine = StakeoutAudioEngine(appCtx)
+      fieldBookStore = FieldBookStore(appCtx)
+      _surveyedPins.value = fieldBookStore.loadAllDesc()
       initialized = true
 
       scope.launch {
@@ -161,7 +183,7 @@ object RoverSessionRepository {
               recomputeGuidance(tel)
             }
           } else if (frame.msgId == RoverProtocol.MSG_EVT_ROVER_SURVEY_RESULT) {
-            appendLog("SURVEY", frame.payloadAsString())
+            handleSurveyResultEvent(frame.payloadAsString())
           }
         }
       }
@@ -469,6 +491,168 @@ object RoverSessionRepository {
       bleClient.setControlMode(mode)
         .onSuccess { appendLog("RPC", "ControlMode=${mode.wireValue} ACK") }
         .onFailure { appendLog("RPC", "ControlMode failed: ${it.message}") }
+    }
+  }
+
+  fun setSlaveDimmedMode(dimmed: Boolean) {
+    val mode = if (dimmed) FicControlMode.SLAVE_DIMMED else FicControlMode.STANDALONE
+    val localAudio = when {
+      dimmed || _phoneAudioEnabled.value -> FicLocalAudioMode.MUTED
+      else -> FicLocalAudioMode.ACTIVE
+    }
+    scope.launch {
+      bleClient.setControlMode(mode = mode, localAudio = localAudio)
+        .onSuccess { appendLog("RPC", "Display=${mode.wireValue} Audio=${localAudio.wireValue} ACK") }
+        .onFailure { appendLog("RPC", "Display mode failed: ${it.message}") }
+    }
+  }
+
+  fun startRemoteSurvey(durationS: Int, prefix: String, note: String) {
+    pendingSurveyNote = note.trim()
+    _surveyProgress.value = SurveyProgressState(
+      active = true,
+      pct = 0,
+      statusMessage = "Starting ${durationS}s survey...",
+      lastOk = null
+    )
+    scope.launch {
+      val req = JSONObject()
+        .put("action", "start")
+        .put("duration_s", durationS.coerceIn(1, 60))
+        .put("prefix", prefix.trim().ifBlank { "P" }.take(8))
+        .put("note", pendingSurveyNote.take(40))
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SURVEY_LOG, req)
+        .onSuccess { appendLog("SURVEY", "0x85 start (${durationS}s) ACK") }
+        .onFailure {
+          _surveyProgress.value = SurveyProgressState(false, 0, "Start failed: ${it.message}", false)
+          appendLog("SURVEY", "0x85 start failed: ${it.message}")
+        }
+    }
+  }
+
+  fun abortRemoteSurvey() {
+    scope.launch {
+      val req = JSONObject().put("action", "abort")
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SURVEY_LOG, req)
+        .onSuccess {
+          _surveyProgress.value = SurveyProgressState(false, 0, "Aborted by operator", false)
+          appendLog("SURVEY", "0x85 abort ACK")
+        }
+        .onFailure { appendLog("SURVEY", "0x85 abort failed: ${it.message}") }
+    }
+  }
+
+  fun setLoraAirRate(bps: Int) {
+    scope.launch {
+      val req = JSONObject().put("lora_air_rate_bps", bps)
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_RADIO_SET_RATE, req)
+        .onSuccess { appendLog("RPC", "0x87 LoRa=${bps}bps ACK") }
+        .onFailure { appendLog("RPC", "0x87 rate failed: ${it.message}") }
+    }
+  }
+
+  fun triggerSensorCal(action: String) {
+    scope.launch {
+      val req = JSONObject().put("action", action)
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SENSOR_CAL, req)
+        .onSuccess { appendLog("CAL", "0x89 action=$action ACK") }
+        .onFailure { appendLog("CAL", "0x89 action=$action failed: ${it.message}") }
+    }
+  }
+
+  fun updatePoleGeometry(
+    antHeightM: Float,
+    antSpacingM: Float,
+    logMaxM: Float,
+    audioFadeM: Float,
+    applyLeverArm: Boolean
+  ) {
+    lineLogMaxM = maxOf(logMaxM.toDouble(), 2.0)
+    lineAudioFadeM = maxOf(audioFadeM.toDouble(), 1.0)
+    _telemetry.value?.let { recomputeGuidance(it) }
+    scope.launch {
+      val req = JSONObject()
+        .put("antenna_height_m", antHeightM.coerceIn(0.0f, 5.0f).toDouble())
+        .put("antenna_spacing_m", antSpacingM.coerceIn(0.2f, 5.0f).toDouble())
+        .put("line_log_max_m", logMaxM.coerceIn(2.0f, 200.0f).toDouble())
+        .put("line_audio_fade_m", audioFadeM.coerceIn(1.0f, 200.0f).toDouble())
+        .put("apply_lever_arm", applyLeverArm)
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_POLE_GEOM_SET, req)
+        .onSuccess { appendLog("RPC", "0x8A pole/nav geom ACK") }
+        .onFailure { appendLog("RPC", "0x8A failed: ${it.message}") }
+    }
+  }
+
+  fun pullSurveyPinsFromRover() {
+    scope.launch {
+      appendLog("FIELDBOOK", "Downloading /survey_logged_pins.csv from Rover SD...")
+      bleClient.fileTransferClient.downloadFile("sd", "/survey_logged_pins.csv")
+        .onSuccess { bytes ->
+          val parsed = FieldBookInterop.parseRoverLoggedPinsCsv(bytes.toString(Charsets.UTF_8))
+          val added = fieldBookStore.mergeImportedPins(parsed)
+          _surveyedPins.value = fieldBookStore.loadAllDesc()
+          appendLog("FIELDBOOK", "Synced ${parsed.size} pins ($added new) into SQLite")
+        }
+        .onFailure { appendLog("FIELDBOOK", "Pull pins failed: ${it.message}") }
+    }
+  }
+
+  fun deleteFieldBookPin(id: Long) {
+    scope.launch {
+      fieldBookStore.deletePin(id)
+      _surveyedPins.value = fieldBookStore.loadAllDesc()
+    }
+  }
+
+  private fun handleSurveyResultEvent(jsonText: String) {
+    appendLog("SURVEY", jsonText)
+    when (val ev = FieldBookInterop.parseSurveyResultEventJson(jsonText)) {
+      is SurveyResultEvent.InProgress -> {
+        _surveyProgress.value = SurveyProgressState(
+          active = true,
+          pct = ev.pct,
+          statusMessage = "Averaging (${ev.pct}%)...",
+          lastOk = null
+        )
+      }
+      is SurveyResultEvent.Logged -> {
+        val tel = _telemetry.value
+        val rec = SurveyedPinRecord(
+          timestampMs = System.currentTimeMillis(),
+          label = ev.label,
+          note = pendingSurveyNote,
+          latitude = ev.latitude,
+          longitude = ev.longitude,
+          heightM = tel?.tipHeightM ?: 0.0,
+          hSigmaM = ev.hSigmaM,
+          maxTiltDeg = ev.maxTiltDeg,
+          samples = ev.samples,
+          fixLabel = tel?.fixLabel ?: "UNKNOWN",
+          rtcmSource = tel?.rtcmSourceLabel ?: "--",
+          hdgDeg = tel?.trueHdgDeg ?: 0f,
+          hdgSrc = tel?.hdgSrcTag ?: "---",
+          origin = "PHONE_LOG"
+        )
+        pendingSurveyNote = ""
+        fieldBookStore.insertPin(rec)
+        _surveyedPins.value = fieldBookStore.loadAllDesc()
+        _surveyProgress.value = SurveyProgressState(
+          active = false,
+          pct = 100,
+          statusMessage = "Saved ${ev.label} (sig=${String.format(java.util.Locale.US, "%.3f", ev.hSigmaM)}m, n=${ev.samples})",
+          lastOk = true
+        )
+      }
+      is SurveyResultEvent.Aborted -> {
+        pendingSurveyNote = ""
+        _surveyProgress.value = SurveyProgressState(
+          active = false,
+          pct = 0,
+          statusMessage = "Aborted: ${ev.reason}",
+          lastOk = false
+        )
+      }
+      null -> Unit
     }
   }
 
