@@ -76,17 +76,20 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
     else -> Color(0xFF92400E)
   }
 
+  @Suppress("DEPRECATION")
+  val tightNoPad = PlatformTextStyle(includeFontPadding = false)
+
   Column(
     modifier = modifier
       .fillMaxWidth()
       .background(Color(0xFF0D141D))
-      .padding(horizontal = 8.dp, vertical = 5.dp),
-    verticalArrangement = Arrangement.spacedBy(4.dp)
+      .padding(horizontal = 8.dp, vertical = 2.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp)
   ) {
     // Row 1: ANT1 Master fix, M:SV, hAcc, RTCM/NTRIP, Battery, BLE, Collapse toggle
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       HeaderBadge(
@@ -115,6 +118,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         color = Color(0xFFE2E8F0),
         fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
+        style = TextStyle(platformStyle = tightNoPad, lineHeight = 12.sp),
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
@@ -127,9 +131,10 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
+        style = TextStyle(platformStyle = tightNoPad, lineHeight = 12.sp),
         modifier = Modifier
           .clickable { expanded = !expanded }
-          .padding(horizontal = 4.dp, vertical = 2.dp)
+          .padding(horizontal = 4.dp, vertical = 0.dp)
       )
     }
 
@@ -137,7 +142,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
     if (expanded) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         HeaderBadge(
@@ -164,6 +169,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
           color = if (t?.slaveDimmed == true) Color(0xFF94A3B8) else Color(0xFFBAE6FD),
           fontFamily = FontFamily.Monospace,
           fontSize = 11.sp,
+          style = TextStyle(platformStyle = tightNoPad, lineHeight = 12.sp),
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis,
@@ -184,7 +190,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       // Row 3: Live Ground Tip Coordinates & Height (persistent across all tabs)
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         val posTel = t?.takeIf { abs(it.tipLat) > 0.0001 || abs(it.tipLon) > 0.0001 }
@@ -228,7 +234,7 @@ private fun HeaderBadge(
   text: String,
   bg: Color,
   fontSize: TextUnit = 10.sp,
-  vPad: Dp = 2.dp
+  vPad: Dp = 1.dp
 ) {
   Surface(
     color = bg,

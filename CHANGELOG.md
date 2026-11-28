@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.2] - 2026-11-28
+### Changed
+- **Compact Chrome for Maximum Map/Nav Viewport & Map `REC ON/OFF` Overlay:**
+  - Replaced tall Material `TopAppBar` and `NavigationBar` in `RoverAppShell` with compact dark bars and tightened `RoverStatusHeader` row spacing (`2.dp`), reclaiming vertical pixels for the Map and Guidance canvases while keeping `Lat, Lon` at `13.sp`.
+  - Renamed floating `Follow R` to `CTR R` (matching Rover `CTR`) and added a direct **`REC ON` / `REC OFF`** (`0x86`) SD route recording toggle right beside `CTR R` on `MapParcelScreen`.
+
 ## [v0.3.1] - 2026-11-28
 ### Changed
 - **High-Contrast Dark Field Theme, Header Typography & Bottom Controls:**

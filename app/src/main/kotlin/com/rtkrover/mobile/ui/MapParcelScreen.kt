@@ -104,6 +104,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   RoverSessionRepository.ensureInitialized(context)
 
   val conn by RoverSessionRepository.bleClient.connectionState.collectAsState()
+  val inst by RoverSessionRepository.bleClient.instrumentState.collectAsState()
   val telem by RoverSessionRepository.telemetry.collectAsState()
   val dataset by RoverSessionRepository.dataset.collectAsState()
   val guidance by RoverSessionRepository.activeGuidance.collectAsState()
@@ -461,28 +462,52 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         }
       }
 
-      // Floating Top-Start Follow Rover Chip (moved off base-layer bar)
-      FilterChip(
-        selected = followRover,
-        onClick = { followRover = !followRover },
-        colors = FilterChipDefaults.filterChipColors(
-          containerColor = Color(0xCC111827),
-          labelColor = Color.White,
-          selectedContainerColor = Color(0xFF0E6E3E),
-          selectedLabelColor = Color.White
-        ),
-        label = {
-          Text(
-            text = if (followRover) "Follow R: ON" else "Follow R",
-            maxLines = 1,
-            softWrap = false,
-            style = MaterialTheme.typography.labelSmall
-          )
-        },
+      // Floating Top-Start Map Overlays: CTR R (auto-center on live Rover) + REC ON/OFF (0x86 SD route logger)
+      val isConnected = conn.phase == FicConnectionPhase.CONNECTED
+      val recActive = (inst.runtime["rec_active"] as? Boolean) ?: (telem?.recActive ?: false)
+      Row(
         modifier = Modifier
           .align(Alignment.TopStart)
-          .padding(8.dp)
-      )
+          .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Surface(
+          color = if (followRover) Color(0xFF0E6E3E) else Color(0xCC111827),
+          shape = MaterialTheme.shapes.small,
+          border = BorderStroke(1.dp, if (followRover) Color(0xFF34D399) else Color(0xFF475569)),
+          modifier = Modifier.clickable { followRover = !followRover }
+        ) {
+          Text(
+            text = if (followRover) "CTR R: ON" else "CTR R",
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+          )
+        }
+
+        Surface(
+          color = if (recActive) Color(0xFFB91C1C) else Color(0xCC111827),
+          shape = MaterialTheme.shapes.small,
+          border = BorderStroke(1.dp, if (recActive) Color(0xFFFCA5A5) else Color(0xFF475569)),
+          modifier = Modifier.clickable(enabled = isConnected) {
+            RoverSessionRepository.setRouteRecording(!recActive)
+          }
+        ) {
+          Text(
+            text = if (recActive) "REC ON" else "REC OFF",
+            color = if (isConnected || recActive) Color.White else Color(0xFF94A3B8),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+          )
+        }
+      }
 
       // Empty Offline MBTiles Hint Banner
       if (layer == BaseMapLayer.OFFLINE_MBTILES && mbTilesName == null) {
