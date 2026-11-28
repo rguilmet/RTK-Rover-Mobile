@@ -15,8 +15,20 @@ import androidx.core.app.NotificationCompat
 import com.fic.ble.sdk.FicBleClient
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
+import com.fic.ble.sdk.FicLocalAudioMode
 import com.fic.ble.sdk.FicLogEvent
 import com.rtkrover.mobile.MainActivity
+import com.rtkrover.mobile.audio.AudioGuidanceFrame
+import com.rtkrover.mobile.audio.StakeoutAudioEngine
+import com.rtkrover.mobile.gis.SurveyDataset
+import com.rtkrover.mobile.gis.SurveyFileInterop
+import com.rtkrover.mobile.gis.SurveyWaypoint
+import com.rtkrover.mobile.map.BaseMapLayer
+import com.rtkrover.mobile.map.MapTileManager
+import com.rtkrover.mobile.nav.BullseyeHysteresis
+import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.nav.LineStakeoutResult
+import com.rtkrover.mobile.nav.TargetGuidanceResult
 import com.rtkrover.mobile.ntrip.NtripClient
 import com.rtkrover.mobile.ntrip.NtripConfig
 import com.rtkrover.mobile.ntrip.NtripStatus
@@ -31,9 +43,36 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
+import kotlin.math.abs
+
+enum class StakeoutKind {
+  NONE,
+  CSV_POINT,
+  REMOTE_POINT,
+  REMOTE_LINE
+}
+
+data class ActiveStakeoutTarget(
+  val kind: StakeoutKind = StakeoutKind.NONE,
+  val pointA: SurveyWaypoint? = null,
+  val pointB: SurveyWaypoint? = null,
+  val fromHere: Boolean = false
+) {
+  val labelA: String get() = if (fromHere) "HERE" else (pointA?.label ?: "--")
+  val labelB: String get() = pointB?.label ?: "--"
+}
+
+data class LiveGuidanceSnapshot(
+  val activeTarget: ActiveStakeoutTarget = ActiveStakeoutTarget(),
+  val targetGuidance: TargetGuidanceResult? = null,
+  val lineStakeout: LineStakeoutResult? = null,
+  val inBullseye: Boolean = false
+)
 
 /**
- * Process-scoped companion repository connecting `FicBleClient`, `NtripClient`, and `RoverTelemetry`.
+ * Process-scoped companion repository connecting `FicBleClient`, `NtripClient`,
+ * `RoverTelemetry`, Phase 2.7 GIS datasets, Geodesic stakeout, and `StakeoutAudioEngine`.
  */
 object RoverSessionRepository {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -43,6 +82,12 @@ object RoverSessionRepository {
     private set
   lateinit var ntripClient: NtripClient
     private set
+  lateinit var tileManager: MapTileManager
+    private set
+  lateinit var audioEngine: StakeoutAudioEngine
+    private set
+
+  private val bullseyeHysteresis = BullseyeHysteresis()
 
   private val _telemetry = MutableStateFlow<RoverTelemetry?>(null)
   val telemetry: StateFlow<RoverTelemetry?> = _telemetry.asStateFlow()
@@ -56,14 +101,47 @@ object RoverSessionRepository {
   private val _wakeLockEnabled = MutableStateFlow(true)
   val wakeLockEnabled: StateFlow<Boolean> = _wakeLockEnabled.asStateFlow()
 
+  private val _dataset = MutableStateFlow(SurveyFileInterop.demoSampleDataset())
+  val dataset: StateFlow<SurveyDataset> = _dataset.asStateFlow()
+
+  private val _activeGuidance = MutableStateFlow(LiveGuidanceSnapshot())
+  val activeGuidance: StateFlow<LiveGuidanceSnapshot> = _activeGuidance.asStateFlow()
+
+  private val _breadcrumbs = MutableStateFlow<List<Pair<Double, Double>>>(emptyList())
+  val breadcrumbs: StateFlow<List<Pair<Double, Double>>> = _breadcrumbs.asStateFlow()
+
+  private val _baseMapLayer = MutableStateFlow(BaseMapLayer.SATELLITE)
+  val baseMapLayer: StateFlow<BaseMapLayer> = _baseMapLayer.asStateFlow()
+
+  private val _mbTilesName = MutableStateFlow<String?>(null)
+  val mbTilesName: StateFlow<String?> = _mbTilesName.asStateFlow()
+
+  private val _useImperialUnits = MutableStateFlow(false)
+  val useImperialUnits: StateFlow<Boolean> = _useImperialUnits.asStateFlow()
+
+  private val _phoneAudioEnabled = MutableStateFlow(false)
+  val phoneAudioEnabled: StateFlow<Boolean> = _phoneAudioEnabled.asStateFlow()
+
+  private val _ttsEnabled = MutableStateFlow(true)
+  val ttsEnabled: StateFlow<Boolean> = _ttsEnabled.asStateFlow()
+
+  private val _geigerEnabled = MutableStateFlow(true)
+  val geigerEnabled: StateFlow<Boolean> = _geigerEnabled.asStateFlow()
+
+  @Volatile private var lineLogMaxM: Double = 30.0
+  @Volatile private var lineAudioFadeM: Double = 10.0
+
   fun ensureInitialized(context: Context) {
     if (initialized) return
     synchronized(this) {
       if (initialized) return
-      bleClient = FicBleClient(context.applicationContext)
+      val appCtx = context.applicationContext
+      bleClient = FicBleClient(appCtx)
       ntripClient = NtripClient(bleClient.streamChannel) { msg ->
         appendLog("NTRIP", msg)
       }
+      tileManager = MapTileManager(appCtx)
+      audioEngine = StakeoutAudioEngine(appCtx)
       initialized = true
 
       scope.launch {
@@ -72,7 +150,11 @@ object RoverSessionRepository {
       scope.launch {
         bleClient.extFrames.collect { frame ->
           if (frame.msgId == RoverProtocol.MSG_ROVER_TELEM) {
-            RoverTelemetry.decode(frame.payload)?.let { _telemetry.value = it }
+            RoverTelemetry.decode(frame.payload)?.let { tel ->
+              _telemetry.value = tel
+              recordBreadcrumb(tel)
+              recomputeGuidance(tel)
+            }
           } else if (frame.msgId == RoverProtocol.MSG_EVT_ROVER_SURVEY_RESULT) {
             appendLog("SURVEY", frame.payloadAsString())
           }
@@ -95,6 +177,23 @@ object RoverSessionRepository {
               mountpoint = mount ?: cur.mountpoint,
               userEmail = email ?: cur.userEmail
             )
+            (s["use_imperial_units"] as? Boolean)?.let { _useImperialUnits.value = it }
+            (s["line_log_max_m"] as? Number)?.toDouble()?.let { lineLogMaxM = maxOf(it, 1.0) }
+            (s["line_audio_fade_m"] as? Number)?.toDouble()?.let { lineAudioFadeM = maxOf(it, 1.0) }
+          }
+          // Sync CSV target index when Rover broadcasts a runtime waypoint update
+          val rt = st.runtime
+          val gMode = rt["guidance_mode"] as? String
+          val wpIdx = (rt["wp_idx"] as? Number)?.toInt()
+          if (gMode == "csv" && wpIdx != null) {
+            val wps = _dataset.value.waypoints
+            val curTarget = _activeGuidance.value.activeTarget
+            if (wpIdx in wps.indices &&
+              (curTarget.kind == StakeoutKind.NONE || curTarget.kind == StakeoutKind.CSV_POINT) &&
+              curTarget.pointB?.csvIndex != wpIdx
+            ) {
+              setLocalStakePoint(wps[wpIdx], StakeoutKind.CSV_POINT)
+            }
           }
         }
       }
@@ -107,6 +206,166 @@ object RoverSessionRepository {
 
   fun setWakeLockEnabled(enabled: Boolean) {
     _wakeLockEnabled.value = enabled
+  }
+
+  fun setBaseMapLayer(layer: BaseMapLayer) {
+    _baseMapLayer.value = layer
+  }
+
+  fun setUseImperialUnits(imperial: Boolean) {
+    _useImperialUnits.value = imperial
+  }
+
+  fun loadMbTilesFile(file: File, displayName: String) {
+    tileManager.openMbTiles(file)
+      .onSuccess { maxZ ->
+        _mbTilesName.value = displayName
+        _baseMapLayer.value = BaseMapLayer.OFFLINE_MBTILES
+        appendLog("MAP", "Loaded MBTiles '$displayName' (maxZ=$maxZ)")
+      }
+      .onFailure {
+        appendLog("MAP", "MBTiles open error: ${it.message}")
+      }
+  }
+
+  fun loadDataset(ds: SurveyDataset) {
+    _dataset.value = ds
+    appendLog("GIS", "Loaded ${ds.name} (${ds.waypoints.size} pts)")
+    if (ds.waypoints.isNotEmpty() && _activeGuidance.value.activeTarget.kind == StakeoutKind.NONE) {
+      setLocalStakePoint(ds.waypoints.first(), if (ds.fromRoverSd) StakeoutKind.CSV_POINT else StakeoutKind.REMOTE_POINT)
+    }
+  }
+
+  fun pullActiveCsvFromRover() {
+    val rt = bleClient.instrumentState.value.runtime
+    val wpFile = (rt["wp_file"] as? String)?.ifBlank { null } ?: "/waypoints.csv"
+    scope.launch {
+      appendLog("GIS", "Downloading $wpFile from Rover SD...")
+      bleClient.fileTransferClient.downloadFile("sd", wpFile)
+        .onSuccess { bytes ->
+          val text = bytes.toString(Charsets.UTF_8)
+          val ds = SurveyFileInterop.parseCsv(text, wpFile, fromRoverSd = true)
+          _dataset.value = ds
+          val activeIdx = (bleClient.instrumentState.value.runtime["wp_idx"] as? Number)?.toInt() ?: 0
+          if (activeIdx in ds.waypoints.indices) {
+            setLocalStakePoint(ds.waypoints[activeIdx], StakeoutKind.CSV_POINT)
+          }
+          appendLog("GIS", "Pulled $wpFile (${ds.waypoints.size} pts)")
+        }
+        .onFailure {
+          appendLog("GIS", "Pull CSV failed: ${it.message}")
+        }
+    }
+  }
+
+  fun stakePoint(wp: SurveyWaypoint) {
+    val fromRover = _dataset.value.fromRoverSd
+    setLocalStakePoint(wp, if (fromRover) StakeoutKind.CSV_POINT else StakeoutKind.REMOTE_POINT)
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      if (fromRover) {
+        val req = JSONObject().put("clear_remote", true).put("wp_idx", wp.csvIndex)
+        bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SELECT_WAYPOINT, req)
+          .onSuccess { appendLog("STAKE", "0x84 wp_idx=${wp.csvIndex} (${wp.label}) ACK") }
+          .onFailure { appendLog("STAKE", "0x84 failed: ${it.message}") }
+      } else {
+        val req = JSONObject()
+          .put("lat", wp.latitude)
+          .put("lon", wp.longitude)
+          .put("label", wp.label.take(23))
+        bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SET_TARGET_POINT, req)
+          .onSuccess { appendLog("STAKE", "0x82 target=${wp.label} ACK") }
+          .onFailure { appendLog("STAKE", "0x82 failed: ${it.message}") }
+      }
+    }
+  }
+
+  fun stakeLine(pointA: SurveyWaypoint, pointB: SurveyWaypoint) {
+    bullseyeHysteresis.reset()
+    _activeGuidance.value = _activeGuidance.value.copy(
+      activeTarget = ActiveStakeoutTarget(
+        kind = StakeoutKind.REMOTE_LINE,
+        pointA = pointA,
+        pointB = pointB,
+        fromHere = false
+      )
+    )
+    _telemetry.value?.let { recomputeGuidance(it) }
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      val req = JSONObject()
+        .put("lat_a", pointA.latitude)
+        .put("lon_a", pointA.longitude)
+        .put("label_a", pointA.label.take(23))
+        .put("lat_b", pointB.latitude)
+        .put("lon_b", pointB.longitude)
+        .put("label_b", pointB.label.take(23))
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SET_LINE_STAKEOUT, req)
+        .onSuccess { appendLog("STAKE", "0x83 line ${pointA.label}->${pointB.label} ACK") }
+        .onFailure { appendLog("STAKE", "0x83 failed: ${it.message}") }
+    }
+  }
+
+  fun swapLineEnds() {
+    val cur = _activeGuidance.value.activeTarget
+    val a = cur.pointA ?: return
+    val b = cur.pointB ?: return
+    bullseyeHysteresis.reset()
+    _activeGuidance.value = _activeGuidance.value.copy(
+      activeTarget = cur.copy(pointA = b, pointB = a, fromHere = false)
+    )
+    _telemetry.value?.let { recomputeGuidance(it) }
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SET_LINE_STAKEOUT, JSONObject().put("swap", true))
+        .onSuccess { appendLog("STAKE", "0x83 swap ACK") }
+        .onFailure { appendLog("STAKE", "0x83 swap failed: ${it.message}") }
+    }
+  }
+
+  fun clearRemoteGuidance() {
+    val wps = _dataset.value.waypoints
+    val fallback = wps.firstOrNull()
+    if (fallback != null) {
+      setLocalStakePoint(fallback, StakeoutKind.CSV_POINT)
+    } else {
+      _activeGuidance.value = LiveGuidanceSnapshot()
+    }
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      val req = JSONObject().put("clear_remote", true).put("wp_idx", fallback?.csvIndex ?: 0)
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SELECT_WAYPOINT, req)
+        .onSuccess { appendLog("STAKE", "Restored CSV mode ACK") }
+        .onFailure { appendLog("STAKE", "Restore CSV failed: ${it.message}") }
+    }
+  }
+
+  fun clearBreadcrumbs() {
+    _breadcrumbs.value = emptyList()
+  }
+
+  fun setPhoneAudioEnabled(enabled: Boolean) {
+    _phoneAudioEnabled.value = enabled
+    audioEngine.setEnabled(enabled)
+    if (!enabled) audioEngine.updateFrame(null)
+    if (bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED) {
+      scope.launch {
+        val curMode = bleClient.instrumentState.value.controlMode
+        val nextAudio = if (enabled) FicLocalAudioMode.MUTED else FicLocalAudioMode.ACTIVE
+        bleClient.setControlMode(mode = curMode, localAudio = nextAudio)
+          .onSuccess { appendLog("AUDIO", "Rover speaker -> ${nextAudio.wireValue}") }
+      }
+    }
+  }
+
+  fun setTtsEnabled(enabled: Boolean) {
+    _ttsEnabled.value = enabled
+    audioEngine.ttsEnabled = enabled
+  }
+
+  fun setGeigerEnabled(enabled: Boolean) {
+    _geigerEnabled.value = enabled
+    audioEngine.geigerEnabled = enabled
   }
 
   fun setRtcmMode(mode: String) {
@@ -158,6 +417,77 @@ object RoverSessionRepository {
     val next = (_logs.value + FicLogEvent(System.currentTimeMillis(), tag, message)).takeLast(80)
     _logs.value = next
   }
+
+  private fun setLocalStakePoint(wp: SurveyWaypoint, kind: StakeoutKind) {
+    bullseyeHysteresis.reset()
+    val tel = _telemetry.value
+    val hereWp = if (tel != null && abs(tel.tipLat) > 0.0001) {
+      SurveyWaypoint(-1, "HERE", tel.tipLat, tel.tipLon, polyOrder = 0)
+    } else null
+    _activeGuidance.value = _activeGuidance.value.copy(
+      activeTarget = ActiveStakeoutTarget(
+        kind = kind,
+        pointA = hereWp ?: wp,
+        pointB = wp,
+        fromHere = (hereWp != null)
+      )
+    )
+    tel?.let { recomputeGuidance(it) }
+  }
+
+  private fun recordBreadcrumb(tel: RoverTelemetry) {
+    if (abs(tel.tipLat) < 0.0001 && abs(tel.tipLon) < 0.0001) return
+    val list = _breadcrumbs.value
+    val last = list.lastOrNull()
+    if (last != null) {
+      val (de, dn) = GeodesicNavEngine.latLonToLocalEnuMeters(last.first, last.second, tel.tipLat, tel.tipLon)
+      if (de * de + dn * dn < 0.25 * 0.25) return
+    }
+    _breadcrumbs.value = (list + (tel.tipLat to tel.tipLon)).takeLast(1500)
+  }
+
+  private fun recomputeGuidance(tel: RoverTelemetry) {
+    if (abs(tel.tipLat) < 0.0001 && abs(tel.tipLon) < 0.0001) return
+    val target = _activeGuidance.value.activeTarget
+    val ptB = target.pointB ?: return
+    val tgtGuide = GeodesicNavEngine.computeTargetGuidance(
+      tipLat = tel.tipLat,
+      tipLon = tel.tipLon,
+      roverHeadingDeg = tel.trueHdgDeg,
+      targetLat = ptB.latitude,
+      targetLon = ptB.longitude
+    )
+    val ptA = target.pointA
+    val lineGuide = if (ptA != null && (ptA.latitude != ptB.latitude || ptA.longitude != ptB.longitude)) {
+      GeodesicNavEngine.computeLineStakeout(
+        tipLat = tel.tipLat,
+        tipLon = tel.tipLon,
+        latA = ptA.latitude,
+        lonA = ptA.longitude,
+        latB = ptB.latitude,
+        lonB = ptB.longitude
+      )
+    } else null
+
+    val inBulls = bullseyeHysteresis.update(tgtGuide.distanceM)
+    _activeGuidance.value = LiveGuidanceSnapshot(
+      activeTarget = target,
+      targetGuidance = tgtGuide,
+      lineStakeout = lineGuide,
+      inBullseye = inBulls
+    )
+    if (_phoneAudioEnabled.value) {
+      audioEngine.updateFrame(
+        AudioGuidanceFrame(
+          distanceM = tgtGuide.distanceM,
+          offsetM = lineGuide?.offsetM ?: 0.0,
+          inBullseye = inBulls,
+          lineAudioFadeM = lineAudioFadeM,
+          useImperial = _useImperialUnits.value
+        )
+      )
+    }
+  }
 }
 
 /**
@@ -194,28 +524,17 @@ class RoverCompanionService : Service() {
     createNotificationChannel()
     val notif = buildNotification("Initializing BLE companion...", "")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-      } else {
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-      }
+      val fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
       startForeground(NOTIF_ID, notif, fgsType)
     } else {
       startForeground(NOTIF_ID, notif)
     }
 
     notifyJob = scope.launch {
-      launch {
-        RoverSessionRepository.bleClient.connectionState.collect { refreshNotification() }
-      }
-      launch {
-        RoverSessionRepository.telemetry.collect { refreshNotification() }
-      }
-      launch {
-        RoverSessionRepository.ntripClient.status.collect { refreshNotification() }
-      }
+      launch { RoverSessionRepository.bleClient.connectionState.collect { refreshNotification() } }
+      launch { RoverSessionRepository.telemetry.collect { refreshNotification() } }
+      launch { RoverSessionRepository.ntripClient.status.collect { refreshNotification() } }
     }
   }
 
@@ -227,6 +546,7 @@ class RoverCompanionService : Service() {
       }
       ACTION_DISCONNECT -> {
         RoverSessionRepository.ntripClient.stop()
+        RoverSessionRepository.setPhoneAudioEnabled(false)
         RoverSessionRepository.bleClient.disconnect()
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)

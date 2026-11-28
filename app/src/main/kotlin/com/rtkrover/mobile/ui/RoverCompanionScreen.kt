@@ -67,7 +67,7 @@ private fun requiredRuntimePermissions(): Array<String> = buildList {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoverCompanionScreen() {
+fun RoverCompanionScreen(embedInShell: Boolean = false) {
   val context = LocalContext.current
   RoverSessionRepository.ensureInitialized(context)
 
@@ -96,18 +96,12 @@ fun RoverCompanionScreen() {
     }
   }
 
-  Scaffold(
-    topBar = {
-      TopAppBar(
-        title = { Text("RTK-Rover Mobile  v0.1.0", fontWeight = FontWeight.Bold) }
-      )
-    }
-  ) { innerPadding ->
+  @Composable
+  fun BodyContent(modifier: Modifier = Modifier) {
     Column(
-      modifier = Modifier
+      modifier = modifier
         .fillMaxSize()
-        .padding(innerPadding)
-        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .padding(horizontal = 12.dp, vertical = 10.dp)
         .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -415,6 +409,20 @@ fun RoverCompanionScreen() {
       }
 
       Spacer(Modifier.height(12.dp))
+    }
+  }
+
+  if (embedInShell) {
+    BodyContent()
+  } else {
+    Scaffold(
+      topBar = {
+        TopAppBar(
+          title = { Text("RTK-Rover Mobile  v0.2.0", fontWeight = FontWeight.Bold) }
+        )
+      }
+    ) { innerPadding ->
+      BodyContent(Modifier.padding(innerPadding))
     }
   }
 }

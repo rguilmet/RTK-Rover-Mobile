@@ -2,10 +2,13 @@
 
 Native Kotlin + Jetpack Compose Android companion app for the [RTK_Rover](https://github.com/rguilmet/RTK_Rover) Waveshare ESP32-S3-Touch-LCD-3.5B GNSS field rover, communicating via **FICP v1.0.0** over BLE 5.0 (`Field_Instrument_Core`).
 
-## Modules
+## Modules & Features (`v0.2.0`)
 
 - **`:fic-ble-sdk`** (`fic-ble-sdk/`): Reusable FICP v1.0.0 Android BLE Central library (`FicBleClient`, `FicFrameCodec`, `FicStateStore`, `FicStreamChannel`, `FicFileTransferClient`).
-- **`:app`** (`app/`): Domain layer (`RoverProtocol`, `Rtcm3Framer`, `NtripClient`, `RoverCompanionService` Foreground Service) and Jetpack Compose bring-up console.
+- **`:app` (`Link` | `Map` | `Guide`)**:
+  - **Link & NTRIP:** `RoverCompanionService` Foreground Service, `0x81` 83-byte telemetry decoder, and `CRC24Q`-filtered cellular NTRIP -> `STREAM_RX` RTCM3 bridge.
+  - **Parcel GIS Map:** Interactive slippy-tile canvas (`SAT`, `OSM`, offline `.mbtiles`, `CAD`), Rover SD CSV pull (`0x32..0x34`), lossless CSV/GeoJSON/KML/DXF import/export, live `R` + `BS` + rotating dual-antenna crossbar + breadcrumbs, and Tap-to-Stake (`0x82`/`0x83`/`0x84`).
+  - **Unified Stakeout & Audio:** `< 4.8 m / > 5.3 m` Line-Up Log-Scale Triangle / Bullseye HUD, `[SWAP A<->B]`, Android TTS spoken calls, stereo L/R Geiger tones, and `0x20` Rover speaker mute coordination.
 
 ## Build, Test & Deploy via ADB (Samsung Galaxy S23 Ultra)
 

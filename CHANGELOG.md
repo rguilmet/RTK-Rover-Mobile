@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.0] - 2026-11-28
+### Added
+- **Phase 2.7 -- Mobile Mapping, Parcel GIS, Bidirectional Stakeout & Audio:**
+  - `GeodesicNavEngine` (`nav/GeodesicNavEngine.kt`): 64-bit `Double` WGS84 ellipsoid target & `A -> B` line stakeout math, `< 4.8 m / > 5.3 m` Bullseye hysteresis, 3-tier steering chevrons, and log-scale cross-track normalization.
+  - `SurveyFileInterop` (`gis/SurveyFileInterop.kt`): Lossless importer/exporter for Rover `19/20-col` CSV (`poly_order > 0` boundary + `-k` tie-lines), GeoJSON, KML, and AutoCAD ASCII DXF, plus one-tap `Pull Rover CSV` over FICP `0x32..0x34`.
+  - `MapTileManager` (`map/MapTileManager.kt`) & `MapParcelScreen`: Slippy-tile Web Mercator Canvas (`1..23` zoom) supporting disk-cached Esri Satellite, OSM Topo, offline SQLite `.mbtiles`, and Dark CAD Grid with `R`, `BS` symbol, rotating dual-antenna crossbar, GNSS breadcrumbs, and Tap-to-Stake (`0x82`/`0x83`/`0x84`).
+  - `StakeoutAudioEngine` (`audio/StakeoutAudioEngine.kt`) & `GuidanceScreen`: Sunlight-readable Line-Up Log-Scale Triangle + Bullseye Canvas, Android TTS spoken distance/direction calls, stereo L/R Geiger beeps, and FICP `0x20` Rover speaker mute coordination inside a 3-tab (`Link` | `Map` | `Guide`) shell.
+
 ## [v0.1.0] - 2026-11-28
 ### Added
 - **Phase 2.6 Baseline (`:fic-ble-sdk` + `:app`):**
