@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -51,9 +54,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.fic.ble.sdk.FicConnectionPhase
 import com.rtkrover.mobile.gis.SurveyDataset
 import com.rtkrover.mobile.gis.SurveyFileInterop
@@ -110,6 +115,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   var zoom by remember { mutableDoubleStateOf(18.0) }
   var followRover by remember { mutableStateOf(true) }
   var selectedWp by remember { mutableStateOf<SurveyWaypoint?>(null) }
+  var selectedEdge by remember { mutableStateOf<Pair<SurveyWaypoint, SurveyWaypoint>?>(null) }
   var linePointA by remember { mutableStateOf<SurveyWaypoint?>(null) }
   var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
   var showExportMenu by remember { mutableStateOf(false) }
@@ -195,14 +201,16 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
-    // Top Toolbar: Base Layers + Pull/Import/Export
+    // Top Toolbar: Base Layers + Pull/Import/Export (pinned above clipped map canvas)
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .zIndex(1f)
         .background(MaterialTheme.colorScheme.surface)
         .padding(horizontal = 8.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+      val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -211,18 +219,25 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
       ) {
         for (l in BaseMapLayer.entries) {
-          val lbl = if (l == BaseMapLayer.OFFLINE_MBTILES && mbTilesName != null) "MBT" else l.label
+          val lbl = when {
+            l == BaseMapLayer.OFFLINE_MBTILES && mbTilesName != null -> "MBT"
+            l == BaseMapLayer.OFFLINE_MBTILES -> "MBTILES"
+            else -> l.label
+          }
           FilterChip(
             selected = layer == l,
             onClick = { RoverSessionRepository.setBaseMapLayer(l) },
-            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+            label = {
+              Text(
+                text = lbl,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall
+              )
+            }
           )
         }
-        FilterChip(
-          selected = followRover,
-          onClick = { followRover = !followRover },
-          label = { Text("Follow R", style = MaterialTheme.typography.labelSmall) }
-        )
       }
 
       Row(
@@ -233,51 +248,65 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
       ) {
         FilledTonalButton(
           onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
-          enabled = conn.phase == FicConnectionPhase.CONNECTED
-        ) { Text("Pull Rover CSV") }
+          enabled = conn.phase == FicConnectionPhase.CONNECTED,
+          contentPadding = compactPadding
+        ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
-        OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
-          Text("Import GIS/MBT")
-        }
+        OutlinedButton(
+          onClick = { importLauncher.launch(arrayOf("*/*")) },
+          contentPadding = compactPadding
+        ) { Text("Import GIS/MBT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
-        OutlinedButton(onClick = { showExportMenu = !showExportMenu }) {
-          Text("Export")
-        }
+        OutlinedButton(
+          onClick = { showExportMenu = !showExportMenu },
+          contentPadding = compactPadding
+        ) { Text("Export", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
-        OutlinedButton(onClick = {
-          followRover = false
-          val pts = dataset.waypoints
-          if (pts.isNotEmpty()) {
-            centerLat = pts.map { it.latitude }.average()
-            centerLon = pts.map { it.longitude }.average()
-            zoom = 17.5
-          }
-        }) { Text("Fit") }
+        OutlinedButton(
+          onClick = {
+            followRover = false
+            val pts = dataset.waypoints
+            if (pts.isNotEmpty()) {
+              centerLat = pts.map { it.latitude }.average()
+              centerLon = pts.map { it.longitude }.average()
+              zoom = 17.5
+            }
+          },
+          contentPadding = compactPadding
+        ) { Text("Fit", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
-        OutlinedButton(onClick = { RoverSessionRepository.clearBreadcrumbs() }) {
-          Text("Clear Track")
-        }
+        OutlinedButton(
+          onClick = { RoverSessionRepository.clearBreadcrumbs() },
+          contentPadding = compactPadding
+        ) { Text("Clear Track", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
       }
 
       if (showExportMenu) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
           for (fmt in PendingExportFormat.entries) {
-            FilledTonalButton(onClick = {
-              showExportMenu = false
-              pendingExport = fmt
-              exportLauncher.launch(fmt.defaultFilename)
-            }) { Text(fmt.name) }
+            FilledTonalButton(
+              onClick = {
+                showExportMenu = false
+                pendingExport = fmt
+                exportLauncher.launch(fmt.defaultFilename)
+              },
+              contentPadding = compactPadding
+            ) { Text(fmt.name, maxLines = 1, softWrap = false) }
           }
         }
       }
     }
 
-    // Main Interactive Map Canvas
+    // Main Interactive Map Canvas (clipToBounds prevents panning/tiles from bleeding onto toolbars)
     Box(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth()
         .background(Color(0xFF0E141B))
+        .clipToBounds()
         .onSizeChanged { canvasSize = it }
         .pointerInput(Unit) {
           detectTransformGestures { _, pan, zoomChange, _ ->
@@ -300,7 +329,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
             val halfH = canvasSize.height * 0.5
             val (cwx, cwy) = WebMercator.latLonToWorldPx(centerLat, centerLon, zoom)
             var bestWp: SurveyWaypoint? = null
-            var bestDistSq = 48.dp.toPx().let { it * it }
+            var bestDistSq = 42.dp.toPx().let { it * it }
             for (wp in dataset.waypoints) {
               val (wx, wy) = WebMercator.latLonToWorldPx(wp.latitude, wp.longitude, zoom)
               val sx = (halfW + (wx - cwx)).toFloat()
@@ -313,7 +342,38 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 bestWp = wp
               }
             }
-            selectedWp = bestWp
+            if (bestWp != null) {
+              selectedWp = bestWp
+              selectedEdge = null
+            } else {
+              // Hit-test closed boundary line segments (Deed A -> B pick)
+              val verts = dataset.boundaryVertices
+              var bestEdge: Pair<SurveyWaypoint, SurveyWaypoint>? = null
+              var bestEdgePx = 24.dp.toPx()
+              if (verts.size >= 2) {
+                val edgeCount = if (verts.size >= 3) verts.size else verts.size - 1
+                for (i in 0 until edgeCount) {
+                  val va = verts[i]
+                  val vb = verts[(i + 1) % verts.size]
+                  val (wax, way) = WebMercator.latLonToWorldPx(va.latitude, va.longitude, zoom)
+                  val (wbx, wby) = WebMercator.latLonToWorldPx(vb.latitude, vb.longitude, zoom)
+                  val distPx = GeodesicNavEngine.pointToSegmentDistancePx(
+                    px = tapOffset.x,
+                    py = tapOffset.y,
+                    ax = (halfW + (wax - cwx)).toFloat(),
+                    ay = (halfH + (way - cwy)).toFloat(),
+                    bx = (halfW + (wbx - cwx)).toFloat(),
+                    by = (halfH + (wby - cwy)).toFloat()
+                  )
+                  if (distPx <= bestEdgePx) {
+                    bestEdgePx = distPx
+                    bestEdge = va to vb
+                  }
+                }
+              }
+              selectedWp = null
+              selectedEdge = bestEdge
+            }
           }
         }
     ) {
@@ -383,6 +443,17 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           if (boundary.size >= 3) polyPath.close()
           drawPath(polyPath, color = Color(0x2800E5FF))
           drawPath(polyPath, color = Color(0xFF00E5FF), style = Stroke(width = 3.5f))
+        }
+
+        // Highlight tapped boundary segment
+        val edgeHi = selectedEdge
+        if (edgeHi != null) {
+          drawLine(
+            color = Color(0xFFFFEA00),
+            start = toScreen(edgeHi.first.latitude, edgeHi.first.longitude),
+            end = toScreen(edgeHi.second.latitude, edgeHi.second.longitude),
+            strokeWidth = 9f
+          )
         }
 
         // 3. Dashed witness tie lines (poly_order < 0)
@@ -485,6 +556,50 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         }
       }
 
+      // Floating Top-Start Follow Rover Chip (moved off base-layer bar)
+      FilterChip(
+        selected = followRover,
+        onClick = { followRover = !followRover },
+        colors = FilterChipDefaults.filterChipColors(
+          containerColor = Color(0xCC111827),
+          labelColor = Color.White,
+          selectedContainerColor = Color(0xFF0E6E3E),
+          selectedLabelColor = Color.White
+        ),
+        label = {
+          Text(
+            text = if (followRover) "Follow R: ON" else "Follow R",
+            maxLines = 1,
+            softWrap = false,
+            style = MaterialTheme.typography.labelSmall
+          )
+        },
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .padding(8.dp)
+      )
+
+      // Empty Offline MBTiles Hint Banner
+      if (layer == BaseMapLayer.OFFLINE_MBTILES && mbTilesName == null) {
+        Surface(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 52.dp),
+          color = Color(0xDD92400E),
+          shape = MaterialTheme.shapes.small
+        ) {
+          Text(
+            text = "No .mbtiles archive loaded - tap Import GIS/MBT",
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+          )
+        }
+      }
+
       // Floating Top-Right Live Readout Pill
       Surface(
         modifier = Modifier
@@ -496,16 +611,20 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         val g = guidance.targetGuidance
         val distText = g?.let { GeodesicNavEngine.formatDistance(it.distanceM, useImperial) } ?: "--"
         Text(
-          text = "Z${String.format(Locale.US, "%.1f", zoom)} | ${telem?.fixLabel ?: "OFF"} | Target: $distText",
+          text = "Z${String.format(Locale.US, "%.1f", zoom)} | Target: $distText",
           color = Color.White,
           fontFamily = FontFamily.Monospace,
           style = MaterialTheme.typography.labelSmall,
+          maxLines = 1,
+          softWrap = false,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
       }
 
-      // Tap-to-Stake Bottom Sheet Card when a waypoint is tapped
+      // Tap-to-Stake Bottom Sheet Card (Waypoint or Boundary Segment)
       val wp = selectedWp
+      val edge = selectedEdge
+      val cardBtnPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
       if (wp != null) {
         Card(
           modifier = Modifier
@@ -521,12 +640,19 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               verticalAlignment = Alignment.CenterVertically
             ) {
               Text(
-                "${wp.label} (poly=${wp.polyOrder})",
+                text = "${wp.label} (poly=${wp.polyOrder})",
                 color = Color.White,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
               )
-              OutlinedButton(onClick = { selectedWp = null }) {
-                Text("Close", color = Color.White)
+              OutlinedButton(
+                onClick = { selectedWp = null },
+                contentPadding = cardBtnPadding
+              ) {
+                Text("Close", color = Color.White, maxLines = 1, softWrap = false)
               }
             }
             Text(
@@ -539,7 +665,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               Text(wp.notes, color = Color(0xFFD1D5DB), style = MaterialTheme.typography.bodySmall)
             }
             Row(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
               Button(
@@ -548,21 +676,112 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   selectedWp = null
                   onOpenGuideTab()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E6E3E))
-              ) { Text("Stake Pt") }
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E6E3E)),
+                contentPadding = cardBtnPadding
+              ) { Text("Stake Pt (HERE)", maxLines = 1, softWrap = false) }
 
-              FilledTonalButton(onClick = { linePointA = wp }) {
-                Text(if (linePointA?.label == wp.label) "A: Set!" else "Set Line A")
+              FilledTonalButton(
+                onClick = { linePointA = wp },
+                contentPadding = cardBtnPadding
+              ) {
+                Text(
+                  text = if (linePointA?.label == wp.label) "A: Set!" else "Set Line A",
+                  maxLines = 1,
+                  softWrap = false
+                )
               }
 
               if (linePointA != null && linePointA?.label != wp.label) {
-                Button(onClick = {
-                  val a = linePointA!!
-                  RoverSessionRepository.stakeLine(a, wp)
-                  selectedWp = null
-                  onOpenGuideTab()
-                }) { Text("Stake ${linePointA!!.label}->${wp.label}") }
+                Button(
+                  onClick = {
+                    val a = linePointA!!
+                    RoverSessionRepository.stakeLine(a, wp)
+                    selectedWp = null
+                    onOpenGuideTab()
+                  },
+                  contentPadding = cardBtnPadding
+                ) {
+                  Text(
+                    text = "Stake ${linePointA!!.label}->${wp.label}",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
               }
+            }
+          }
+        }
+      } else if (edge != null) {
+        val segGuide = GeodesicNavEngine.computeTargetGuidance(
+          tipLat = edge.first.latitude,
+          tipLon = edge.first.longitude,
+          roverHeadingDeg = 0f,
+          targetLat = edge.second.latitude,
+          targetLon = edge.second.longitude
+        )
+        Card(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(8.dp),
+          colors = CardDefaults.cardColors(containerColor = Color(0xEE18202B))
+        ) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "Boundary Line  ${edge.first.label} -> ${edge.second.label}",
+                color = Color(0xFFFFEA00),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+              )
+              OutlinedButton(
+                onClick = { selectedEdge = null },
+                contentPadding = cardBtnPadding
+              ) {
+                Text("Close", color = Color.White, maxLines = 1, softWrap = false)
+              }
+            }
+            Text(
+              text = "Len: ${GeodesicNavEngine.formatDistance(segGuide.distanceM, useImperial)}  |  ${GeodesicNavEngine.formatQuadrantBearing(segGuide.bearingDeg)} (${String.format(Locale.US, "%.1f", segGuide.bearingDeg)} deg)",
+              color = Color(0xFFBAE6FD),
+              fontFamily = FontFamily.Monospace,
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Button(
+                onClick = {
+                  RoverSessionRepository.stakeLine(edge.first, edge.second)
+                  selectedEdge = null
+                  onOpenGuideTab()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E6E3E)),
+                contentPadding = cardBtnPadding
+              ) { Text("Stake Line (DEED)", maxLines = 1, softWrap = false) }
+
+              FilledTonalButton(
+                onClick = {
+                  RoverSessionRepository.stakeLine(edge.second, edge.first)
+                  selectedEdge = null
+                  onOpenGuideTab()
+                },
+                contentPadding = cardBtnPadding
+              ) { Text("Swap ${edge.second.label}->${edge.first.label}", maxLines = 1, softWrap = false) }
             }
           }
         }

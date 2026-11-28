@@ -87,4 +87,35 @@ class GeodesicAndGisTest {
     assertEquals(lat, lat2, 1e-9)
     assertEquals(lon, lon2, 1e-9)
   }
+
+  @Test
+  fun polishMathQuadrantBearingSegmentHitTestAndLogAnchorWorkCorrectly() {
+    assertEquals("N 02.4 E", GeodesicNavEngine.formatQuadrantBearing(2.4f))
+    assertEquals("S 45.0 E", GeodesicNavEngine.formatQuadrantBearing(135.0f))
+    assertEquals("S 45.0 W", GeodesicNavEngine.formatQuadrantBearing(225.0f))
+    assertEquals("N 15.0 W", GeodesicNavEngine.formatQuadrantBearing(345.0f))
+
+    // Log scale anchored to 0.25m: at dMax=30m, 1.0m should be log(1+4)/log(1+120) ~ 0.3358
+    val norm1m = GeodesicNavEngine.logScaleXteNorm(1.0, 30.0)
+    assertTrue("Expected ~0.336, got $norm1m", norm1m in 0.33f..0.345f)
+    assertEquals(-norm1m, GeodesicNavEngine.logScaleXteNorm(-1.0, 30.0), 1e-5f)
+
+    // Segment distance: point (50, 12) perpendicular to horizontal segment (0,0)-(100,0) -> 12px
+    assertEquals(12.0f, GeodesicNavEngine.pointToSegmentDistancePx(50f, 12f, 0f, 0f, 100f, 0f), 1e-4f)
+    // Point beyond endpoint (103, 4) -> distance 5px to (100, 0)
+    assertEquals(5.0f, GeodesicNavEngine.pointToSegmentDistancePx(103f, 4f, 0f, 0f, 100f, 0f), 1e-4f)
+
+    val tel = com.rtkrover.mobile.rover.RoverTelemetry(
+      uptimeMs = 1L, tipLat = 0.0, tipLon = 0.0, baseLat = 0.0, baseLon = 0.0, baseId = 0,
+      tipHeightM = 0.0, baroRelM = 0f, fixType = 4, slaveFixType = 5, hdgSrc = 1,
+      sv1 = 18, sv2 = 14, trueHdgDeg = 90f, blLenM = 0.65f, blPitchDeg = 0f,
+      beamPitchDeg = 0f, beamRollDeg = 0f, flags = 0x10, hAccM = 0.01f, vAccM = 0.02f,
+      diffAgeS = 1.0f, rtcmActiveSrc = 3, rtcmMode = 0, airRateKbps = 9.6f,
+      rssiDbm = -70, noiseDbm = -110, vbatMv = 4100, battPct = 90, pwrFlags = 0,
+      activeWpIdx = 0, surveyPct = 0, sdFlags = 1
+    )
+    assertEquals("RTK FIX", tel.fixLabel)
+    assertEquals("SLV FLT", tel.slaveFixLabel)
+    assertEquals("DUAL", tel.hdgSrcTag)
+  }
 }

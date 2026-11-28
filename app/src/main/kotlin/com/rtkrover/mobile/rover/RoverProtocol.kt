@@ -77,6 +77,27 @@ data class RoverTelemetry(
       else -> "NO FIX"
     }
 
+  val slaveFixLabel: String
+    get() = when (slaveFixType) {
+      4 -> "SLV FIX"
+      5 -> "SLV FLT"
+      2 -> "SLV DGPS"
+      1 -> "SLV 3D"
+      else -> "SLV OFF"
+    }
+
+  val hdgSrcTag: String
+    get() = when (hdgSrc) {
+      1 -> "DUAL"
+      2 -> "DFLT"
+      3 -> "DISP"
+      4 -> "GYRO"
+      5 -> "COG"
+      6 -> "HOLD"
+      7 -> "CMP"
+      else -> "---"
+    }
+
   val rtcmSourceLabel: String
     get() = when (rtcmActiveSrc) {
       1 -> "LoRa"

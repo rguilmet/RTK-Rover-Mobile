@@ -179,16 +179,53 @@ object GeodesicNavEngine {
 
   /**
    * Maps signed cross-track error (`offsetM`) onto `[-1.0, +1.0]` using a logarithmic
-   * response anchored around centimeter accuracy (`1 cm` deadband, saturated at `logMaxM`).
+   * response anchored to Rover Tile 0 (`calc_log_x_px`: `log(1 + |x| / 0.25) / log(1 + dMax / 0.25)`).
    */
   fun logScaleXteNorm(offsetM: Double, logMaxM: Double = 30.0): Float {
     val absOff = abs(offsetM)
     if (absOff < 0.005) return 0f
-    val clampedMax = maxOf(logMaxM, 1.0)
-    val num = ln(1.0 + absOff * 100.0)
-    val den = ln(1.0 + clampedMax * 100.0)
+    val clampedMax = maxOf(logMaxM, 2.0)
+    val num = ln(1.0 + absOff / 0.25)
+    val den = ln(1.0 + clampedMax / 0.25)
     val norm = (num / den).coerceIn(0.0, 1.0)
     return (offsetM.sign * norm).toFloat()
+  }
+
+  /**
+   * Formats a true azimuth (`0..360 deg`) into standard US surveyor quadrant bearing notation
+   * (e.g., `N 02.4 E`, `S 45.0 W`).
+   */
+  fun formatQuadrantBearing(azimuthDeg: Float): String {
+    val az = ((azimuthDeg.toDouble() % 360.0) + 360.0) % 360.0
+    return when {
+      az <= 90.0 -> String.format(Locale.US, "N %04.1f E", az)
+      az <= 180.0 -> String.format(Locale.US, "S %04.1f E", 180.0 - az)
+      az <= 270.0 -> String.format(Locale.US, "S %04.1f W", az - 180.0)
+      else -> String.format(Locale.US, "N %04.1f W", 360.0 - az)
+    }
+  }
+
+  /**
+   * Shortest Euclidean distance in pixels from tap `(px, py)` to segment `(ax, ay)-(bx, by)`.
+   */
+  fun pointToSegmentDistancePx(
+    px: Float,
+    py: Float,
+    ax: Float,
+    ay: Float,
+    bx: Float,
+    by: Float,
+  ): Float {
+    val dx = bx - ax
+    val dy = by - ay
+    val lenSq = dx * dx + dy * dy
+    if (lenSq <= 1e-6f) {
+      return kotlin.math.hypot(px - ax, py - ay)
+    }
+    val t = (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
+    val projX = ax + t * dx
+    val projY = ay + t * dy
+    return kotlin.math.hypot(px - projX, py - projY)
   }
 
   /** 3-tier steering cue matching Rover Line-Up display. */

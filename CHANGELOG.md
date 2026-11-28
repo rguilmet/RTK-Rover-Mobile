@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.2.1] - 2026-11-28
+### Changed
+- **Phase 2.7 Polish Pass -- UI Clipping, Segment Stakeout, Rover Tile 0 Nav Parity & Persistent Header:**
+  - Added `RoverStatusHeader` (`ui/RoverStatusHeader.kt`) inside `RoverAppShell` across all three tabs (`Link` | `Map` | `Guide`) displaying ANT1 Master (`fixType`, `sv1`, `hAcc`, `RTCM`, `BAT`), ANT2 Slave (`slaveFixLabel`, `sv2`, baseline length, true heading + `[hdgSrcTag]`, diff age, LoRa RSSI), and BLE/NTRIP chips with 1-tap collapse.
+  - Fixed `MapParcelScreen` canvas overflow onto toolbars via `.clipToBounds()` and `.zIndex(1f)`, enforced single-line `maxLines = 1, softWrap = false` button formatting, moved `Follow R` onto the map corner so the layer bar stays cleanly `SAT | OSM | MBTILES | CAD`, added an empty-MBTiles import hint banner, and implemented `pointToSegmentDistancePx` boundary-segment tap selection to directly pick/stake `A -> B` deed lines (`0x83`).
+  - Upgraded `GuidanceScreen` and `RoverSessionRepository` to Rover `Tile 0` nav parity: full 3-case `A-B-R` vertical auto-framing (`station < 0`, `0..L`, `station > L`) with dashed extensions so `A`, `B`, and `R` remain simultaneously framed, symmetric `/ 0.25m` log-scale ticks (`1m/10m` or `3ft/30ft`), color-coded barbed heading arrows, Bullseye `A -> B` chord, plus `Switch A:DEED / A:HERE`, `SET A`, and `SWAP A<->B` controls.
+
 ## [v0.2.0] - 2026-11-28
 ### Added
 - **Phase 2.7 -- Mobile Mapping, Parcel GIS, Bidirectional Stakeout & Audio:**

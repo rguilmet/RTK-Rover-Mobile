@@ -57,7 +57,8 @@ data class ActiveStakeoutTarget(
   val kind: StakeoutKind = StakeoutKind.NONE,
   val pointA: SurveyWaypoint? = null,
   val pointB: SurveyWaypoint? = null,
-  val fromHere: Boolean = false
+  val fromHere: Boolean = false,
+  val deedPointA: SurveyWaypoint? = null
 ) {
   val labelA: String get() = if (fromHere) "HERE" else (pointA?.label ?: "--")
   val labelB: String get() = pointB?.label ?: "--"
@@ -67,7 +68,8 @@ data class LiveGuidanceSnapshot(
   val activeTarget: ActiveStakeoutTarget = ActiveStakeoutTarget(),
   val targetGuidance: TargetGuidanceResult? = null,
   val lineStakeout: LineStakeoutResult? = null,
-  val inBullseye: Boolean = false
+  val inBullseye: Boolean = false,
+  val lineLogMaxM: Double = 30.0
 )
 
 /**
@@ -287,7 +289,8 @@ object RoverSessionRepository {
         kind = StakeoutKind.REMOTE_LINE,
         pointA = pointA,
         pointB = pointB,
-        fromHere = false
+        fromHere = false,
+        deedPointA = pointA
       )
     )
     _telemetry.value?.let { recomputeGuidance(it) }
@@ -306,13 +309,81 @@ object RoverSessionRepository {
     }
   }
 
+  /**
+   * Re-anchors Point `A` to the rover's live `HERE` ground-tip position (`A: HERE -> B`)
+   * matching Rover `SET A` on Tile 0.
+   */
+  fun reanchorHereNow(preserveDeedA: SurveyWaypoint? = null) {
+    val cur = _activeGuidance.value.activeTarget
+    val b = cur.pointB ?: return
+    val tel = _telemetry.value
+    val hereWp = if (tel != null && abs(tel.tipLat) > 0.0001) {
+      SurveyWaypoint(-1, "HERE", tel.tipLat, tel.tipLon, polyOrder = 0)
+    } else cur.pointA
+    val savedDeedA = preserveDeedA ?: cur.deedPointA ?: findPreviousBoundaryVertex(b)
+    bullseyeHysteresis.reset()
+    _activeGuidance.value = _activeGuidance.value.copy(
+      activeTarget = ActiveStakeoutTarget(
+        kind = if (cur.kind == StakeoutKind.CSV_POINT) StakeoutKind.CSV_POINT else StakeoutKind.REMOTE_POINT,
+        pointA = hereWp ?: b,
+        pointB = b,
+        fromHere = true,
+        deedPointA = savedDeedA
+      )
+    )
+    tel?.let { recomputeGuidance(it) }
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      val req = JSONObject()
+        .put("lat", b.latitude)
+        .put("lon", b.longitude)
+        .put("label", b.label.take(23))
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SET_TARGET_POINT, req)
+        .onSuccess { appendLog("STAKE", "0x82 A:HERE->${b.label} ACK") }
+        .onFailure { appendLog("STAKE", "0x82 A:HERE failed: ${it.message}") }
+    }
+  }
+
+  /**
+   * Toggles between `A: HERE` (anchor at current rover tip) and `A: DEED` (anchor at
+   * saved or preceding closed-boundary vertex) matching Rover `A: DEED / A: HERE`.
+   */
+  fun toggleAnchorMode() {
+    val cur = _activeGuidance.value.activeTarget
+    val b = cur.pointB ?: return
+    if (cur.fromHere) {
+      val deedA = cur.deedPointA ?: findPreviousBoundaryVertex(b)
+      if (deedA != null && (deedA.latitude != b.latitude || deedA.longitude != b.longitude)) {
+        stakeLine(deedA, b)
+      } else {
+        appendLog("STAKE", "No preceding deed vertex found for ${b.label}")
+      }
+    } else {
+      reanchorHereNow(preserveDeedA = cur.pointA)
+    }
+  }
+
+  private fun findPreviousBoundaryVertex(targetB: SurveyWaypoint): SurveyWaypoint? {
+    val verts = _dataset.value.boundaryVertices
+    if (verts.size < 2) return null
+    val idx = verts.indexOfFirst {
+      it.label == targetB.label &&
+        abs(it.latitude - targetB.latitude) < 1e-7 &&
+        abs(it.longitude - targetB.longitude) < 1e-7
+    }
+    val resolvedIdx = if (idx >= 0) idx else verts.indexOfFirst { it.label == targetB.label }
+    if (resolvedIdx < 0) return null
+    val prevIdx = (resolvedIdx - 1 + verts.size) % verts.size
+    return verts[prevIdx]
+  }
+
   fun swapLineEnds() {
     val cur = _activeGuidance.value.activeTarget
     val a = cur.pointA ?: return
     val b = cur.pointB ?: return
     bullseyeHysteresis.reset()
     _activeGuidance.value = _activeGuidance.value.copy(
-      activeTarget = cur.copy(pointA = b, pointB = a, fromHere = false)
+      activeTarget = cur.copy(pointA = b, pointB = a, fromHere = false, deedPointA = b)
     )
     _telemetry.value?.let { recomputeGuidance(it) }
     if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
@@ -429,8 +500,10 @@ object RoverSessionRepository {
         kind = kind,
         pointA = hereWp ?: wp,
         pointB = wp,
-        fromHere = (hereWp != null)
-      )
+        fromHere = (hereWp != null),
+        deedPointA = findPreviousBoundaryVertex(wp)
+      ),
+      lineLogMaxM = lineLogMaxM
     )
     tel?.let { recomputeGuidance(it) }
   }
@@ -474,7 +547,8 @@ object RoverSessionRepository {
       activeTarget = target,
       targetGuidance = tgtGuide,
       lineStakeout = lineGuide,
-      inBullseye = inBulls
+      inBullseye = inBulls,
+      lineLogMaxM = lineLogMaxM
     )
     if (_phoneAudioEnabled.value) {
       audioEngine.updateFrame(
