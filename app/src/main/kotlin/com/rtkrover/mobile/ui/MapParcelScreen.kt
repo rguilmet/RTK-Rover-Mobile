@@ -5,8 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -26,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -118,6 +121,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   var selectedEdge by remember { mutableStateOf<Pair<SurveyWaypoint, SurveyWaypoint>?>(null) }
   var linePointA by remember { mutableStateOf<SurveyWaypoint?>(null) }
   var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
+  var controlsExpanded by remember { mutableStateOf(true) }
   var showExportMenu by remember { mutableStateOf(false) }
   var pendingExport by remember { mutableStateOf<PendingExportFormat?>(null) }
 
@@ -201,106 +205,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
-    // Top Toolbar: Base Layers + Pull/Import/Export (pinned above clipped map canvas)
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .zIndex(1f)
-        .background(MaterialTheme.colorScheme.surface)
-        .padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-      val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        for (l in BaseMapLayer.entries) {
-          val lbl = when {
-            l == BaseMapLayer.OFFLINE_MBTILES && mbTilesName != null -> "MBT"
-            l == BaseMapLayer.OFFLINE_MBTILES -> "MBTILES"
-            else -> l.label
-          }
-          FilterChip(
-            selected = layer == l,
-            onClick = { RoverSessionRepository.setBaseMapLayer(l) },
-            label = {
-              Text(
-                text = lbl,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall
-              )
-            }
-          )
-        }
-      }
-
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        FilledTonalButton(
-          onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
-          enabled = conn.phase == FicConnectionPhase.CONNECTED,
-          contentPadding = compactPadding
-        ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-        OutlinedButton(
-          onClick = { importLauncher.launch(arrayOf("*/*")) },
-          contentPadding = compactPadding
-        ) { Text("Import GIS/MBT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-        OutlinedButton(
-          onClick = { showExportMenu = !showExportMenu },
-          contentPadding = compactPadding
-        ) { Text("Export", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-        OutlinedButton(
-          onClick = {
-            followRover = false
-            val pts = dataset.waypoints
-            if (pts.isNotEmpty()) {
-              centerLat = pts.map { it.latitude }.average()
-              centerLon = pts.map { it.longitude }.average()
-              zoom = 17.5
-            }
-          },
-          contentPadding = compactPadding
-        ) { Text("Fit", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-        OutlinedButton(
-          onClick = { RoverSessionRepository.clearBreadcrumbs() },
-          contentPadding = compactPadding
-        ) { Text("Clear Track", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-      }
-
-      if (showExportMenu) {
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          for (fmt in PendingExportFormat.entries) {
-            FilledTonalButton(
-              onClick = {
-                showExportMenu = false
-                pendingExport = fmt
-                exportLauncher.launch(fmt.defaultFilename)
-              },
-              contentPadding = compactPadding
-            ) { Text(fmt.name, maxLines = 1, softWrap = false) }
-          }
-        }
-      }
-    }
-
-    // Main Interactive Map Canvas (clipToBounds prevents panning/tiles from bleeding onto toolbars)
+    // Main Interactive Map Canvas starts directly below the persistent header
     Box(
       modifier = Modifier
         .weight(1f)
@@ -780,8 +685,165 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   selectedEdge = null
                   onOpenGuideTab()
                 },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                  containerColor = Color(0xFF1E3A5F),
+                  contentColor = Color.White
+                ),
                 contentPadding = cardBtnPadding
               ) { Text("Swap ${edge.second.label}->${edge.first.label}", maxLines = 1, softWrap = false) }
+            }
+          }
+        }
+      }
+    }
+
+    // Bottom Collapsible Map Controls Panel (above bottom nav bar)
+    HorizontalDivider(color = Color(0xFF1E293B))
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .zIndex(1f)
+        .background(Color(0xFF111827))
+        .padding(horizontal = 8.dp, vertical = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable { controlsExpanded = !controlsExpanded }
+          .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Map Controls (${layer.label})",
+          color = Color(0xFFE2E8F0),
+          fontWeight = FontWeight.SemiBold,
+          style = MaterialTheme.typography.labelSmall
+        )
+        Text(
+          text = if (controlsExpanded) "[-]" else "[+]",
+          color = Color(0xFF38BDF8),
+          fontWeight = FontWeight.Bold,
+          style = MaterialTheme.typography.labelSmall
+        )
+      }
+
+      if (controlsExpanded) {
+        val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+        val chipColors = FilterChipDefaults.filterChipColors(
+          containerColor = Color(0xFF1E293B),
+          labelColor = Color(0xFFF8FAFC),
+          selectedContainerColor = Color(0xFF0284C7),
+          selectedLabelColor = Color.White
+        )
+        val outlinedColors = ButtonDefaults.outlinedButtonColors(
+          contentColor = Color(0xFFF8FAFC),
+          disabledContentColor = Color(0xFF94A3B8)
+        )
+        val tonalColors = ButtonDefaults.filledTonalButtonColors(
+          containerColor = Color(0xFF1E3A5F),
+          contentColor = Color.White,
+          disabledContainerColor = Color(0xFF1B2636),
+          disabledContentColor = Color(0xFF94A3B8)
+        )
+        val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
+
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          for (l in BaseMapLayer.entries) {
+            val lbl = when {
+              l == BaseMapLayer.OFFLINE_MBTILES && mbTilesName != null -> "MBT"
+              l == BaseMapLayer.OFFLINE_MBTILES -> "MBTILES"
+              else -> l.label
+            }
+            FilterChip(
+              selected = layer == l,
+              onClick = { RoverSessionRepository.setBaseMapLayer(l) },
+              colors = chipColors,
+              label = {
+                Text(
+                  text = lbl,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = MaterialTheme.typography.labelSmall
+                )
+              }
+            )
+          }
+        }
+
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          FilledTonalButton(
+            onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
+            enabled = conn.phase == FicConnectionPhase.CONNECTED,
+            colors = tonalColors,
+            contentPadding = compactPadding
+          ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+
+          OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("*/*")) },
+            colors = outlinedColors,
+            border = btnBorder,
+            contentPadding = compactPadding
+          ) { Text("Import GIS/MBT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+
+          OutlinedButton(
+            onClick = { showExportMenu = !showExportMenu },
+            colors = outlinedColors,
+            border = btnBorder,
+            contentPadding = compactPadding
+          ) { Text("Export", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+
+          OutlinedButton(
+            onClick = {
+              followRover = false
+              val pts = dataset.waypoints
+              if (pts.isNotEmpty()) {
+                centerLat = pts.map { it.latitude }.average()
+                centerLon = pts.map { it.longitude }.average()
+                zoom = 17.5
+              }
+            },
+            colors = outlinedColors,
+            border = btnBorder,
+            contentPadding = compactPadding
+          ) { Text("Fit", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+
+          OutlinedButton(
+            onClick = { RoverSessionRepository.clearBreadcrumbs() },
+            colors = outlinedColors,
+            border = btnBorder,
+            contentPadding = compactPadding
+          ) { Text("Clear Track", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+        }
+
+        if (showExportMenu) {
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            for (fmt in PendingExportFormat.entries) {
+              FilledTonalButton(
+                onClick = {
+                  showExportMenu = false
+                  pendingExport = fmt
+                  exportLauncher.launch(fmt.defaultFilename)
+                },
+                colors = tonalColors,
+                contentPadding = compactPadding
+              ) { Text(fmt.name, maxLines = 1, softWrap = false) }
             }
           }
         }

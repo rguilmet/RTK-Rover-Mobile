@@ -2,6 +2,7 @@ package com.rtkrover.mobile.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -20,14 +21,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +59,49 @@ import java.util.Locale
 import kotlin.math.hypot
 
 @Composable
+private fun hwChipColors() = FilterChipDefaults.filterChipColors(
+  containerColor = Color(0xFF1E293B),
+  labelColor = Color(0xFFF8FAFC),
+  selectedContainerColor = Color(0xFF0284C7),
+  selectedLabelColor = Color.White,
+  disabledContainerColor = Color(0xFF16202E),
+  disabledLabelColor = Color(0xFF94A3B8)
+)
+
+@Composable
+private fun hwTextFieldColors() = OutlinedTextFieldDefaults.colors(
+  focusedTextColor = Color.White,
+  unfocusedTextColor = Color(0xFFF1F5F9),
+  focusedLabelColor = Color(0xFF7DD3FC),
+  unfocusedLabelColor = Color(0xFFCBD5E1),
+  focusedBorderColor = Color(0xFF38BDF8),
+  unfocusedBorderColor = Color(0xFF64748B),
+  cursorColor = Color(0xFF38BDF8)
+)
+
+@Composable
+private fun hwTonalBtnColors() = ButtonDefaults.filledTonalButtonColors(
+  containerColor = Color(0xFF1E3A5F),
+  contentColor = Color.White,
+  disabledContainerColor = Color(0xFF1B2636),
+  disabledContentColor = Color(0xFF94A3B8)
+)
+
+@Composable
+private fun hwOutlinedBtnColors(color: Color = Color(0xFFF8FAFC)) = ButtonDefaults.outlinedButtonColors(
+  contentColor = color,
+  disabledContentColor = Color(0xFF94A3B8)
+)
+
+@Composable
+private fun hwPrimaryBtnColors(bg: Color) = ButtonDefaults.buttonColors(
+  containerColor = bg,
+  contentColor = Color.White,
+  disabledContainerColor = Color(0xFF243447),
+  disabledContentColor = Color(0xFFCBD5E1)
+)
+
+@Composable
 fun ControlFieldBookScreen() {
   val context = LocalContext.current
   RoverSessionRepository.ensureInitialized(context)
@@ -67,6 +114,11 @@ fun ControlFieldBookScreen() {
 
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
   val btnPad = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+  val chipColors = hwChipColors()
+  val fieldColors = hwTextFieldColors()
+  val tonalColors = hwTonalBtnColors()
+  val outlinedColors = hwOutlinedBtnColors()
+  val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
 
   var durationS by remember { mutableIntStateOf(5) }
   var prefix by remember { mutableStateOf("P") }
@@ -126,7 +178,7 @@ fun ControlFieldBookScreen() {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text("Field Book & Survey Pin (0x85)", color = Color.White, fontWeight = FontWeight.Bold)
+          Text("Field Book & Survey Pin (0x85)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
           Surface(color = Color(0xFF1E3A8A), shape = MaterialTheme.shapes.small) {
             Text(
               text = "${pins.size} PINS",
@@ -146,6 +198,7 @@ fun ControlFieldBookScreen() {
             FilterChip(
               selected = durationS == sec,
               onClick = { durationS = sec },
+              colors = chipColors,
               label = { Text("${sec}s", maxLines = 1, softWrap = false) }
             )
           }
@@ -156,6 +209,7 @@ fun ControlFieldBookScreen() {
             value = prefix,
             onValueChange = { prefix = it.take(8) },
             label = { Text("Prefix") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(0.35f)
           )
@@ -163,6 +217,7 @@ fun ControlFieldBookScreen() {
             value = note,
             onValueChange = { note = it.take(40) },
             label = { Text("Monument Note") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(0.65f)
           )
@@ -176,6 +231,7 @@ fun ControlFieldBookScreen() {
             FilterChip(
               selected = note == tag,
               onClick = { note = tag },
+              colors = chipColors,
               label = { Text(tag, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
             )
           }
@@ -210,33 +266,40 @@ fun ControlFieldBookScreen() {
           Button(
             onClick = { RoverSessionRepository.startRemoteSurvey(durationS, prefix, note) },
             enabled = isConnected && !surveyProg.active,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E8A4E)),
+            colors = hwPrimaryBtnColors(Color(0xFF0E8A4E)),
             contentPadding = btnPad
           ) { Text("LOG PIN", maxLines = 1, softWrap = false) }
 
           FilledTonalButton(
             onClick = { RoverSessionRepository.abortRemoteSurvey() },
             enabled = isConnected && surveyProg.active,
+            colors = tonalColors,
             contentPadding = btnPad
           ) { Text("ABORT", maxLines = 1, softWrap = false) }
 
           OutlinedButton(
             onClick = { RoverSessionRepository.pullSurveyPinsFromRover() },
             enabled = isConnected,
+            colors = outlinedColors,
+            border = btnBorder,
             contentPadding = btnPad
-          ) { Text("Pull SD Pins", color = Color.White, maxLines = 1, softWrap = false) }
+          ) { Text("Pull SD Pins", maxLines = 1, softWrap = false) }
 
           OutlinedButton(
             onClick = { exportCsvLauncher.launch("field_book_pins.csv") },
             enabled = pins.isNotEmpty(),
+            colors = outlinedColors,
+            border = btnBorder,
             contentPadding = btnPad
-          ) { Text("CSV", color = Color.White, maxLines = 1, softWrap = false) }
+          ) { Text("CSV", maxLines = 1, softWrap = false) }
 
           OutlinedButton(
             onClick = { exportGeoJsonLauncher.launch("field_book_pins.geojson") },
             enabled = pins.isNotEmpty(),
+            colors = outlinedColors,
+            border = btnBorder,
             contentPadding = btnPad
-          ) { Text("GeoJSON", color = Color.White, maxLines = 1, softWrap = false) }
+          ) { Text("GeoJSON", maxLines = 1, softWrap = false) }
         }
 
         if (pins.isNotEmpty()) {
@@ -250,7 +313,7 @@ fun ControlFieldBookScreen() {
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = "${pin.label} (${pin.note.ifBlank { pin.origin }})",
-                  color = Color.White,
+                  color = Color(0xFFF8FAFC),
                   fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   softWrap = false,
@@ -268,7 +331,7 @@ fun ControlFieldBookScreen() {
                     pin.maxTiltDeg,
                     pin.fixLabel
                   ),
-                  color = Color(0xFF94A3B8),
+                  color = Color(0xFFCBD5E1),
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   softWrap = false,
@@ -278,8 +341,10 @@ fun ControlFieldBookScreen() {
               }
               OutlinedButton(
                 onClick = { RoverSessionRepository.deleteFieldBookPin(pin.id) },
+                colors = hwOutlinedBtnColors(Color(0xFFFCA5A5)),
+                border = BorderStroke(1.dp, Color(0xFF991B1B)),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-              ) { Text("Del", color = Color(0xFFFCA5A5), maxLines = 1, softWrap = false) }
+              ) { Text("Del", maxLines = 1, softWrap = false) }
             }
           }
         }
@@ -289,7 +354,7 @@ fun ControlFieldBookScreen() {
     // 2. Radio, RTCM Arbiter, Route Recording & Display Control
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Radio, RTCM & Companion Control", color = Color.White, fontWeight = FontWeight.Bold)
+        Text("Radio, RTCM & Companion Control", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
         val t = telem
         val recActive = (inst.runtime["rec_active"] as? Boolean) ?: (t?.recActive ?: false)
         val isDimmed = (inst.controlMode == FicControlMode.SLAVE_DIMMED) || (t?.slaveDimmed == true)
@@ -323,6 +388,7 @@ fun ControlFieldBookScreen() {
               selected = kotlin.math.abs(activeRateBps - bps) < 500,
               enabled = isConnected,
               onClick = { RoverSessionRepository.setLoraAirRate(bps) },
+              colors = chipColors,
               label = { Text(lbl, maxLines = 1, softWrap = false) }
             )
           }
@@ -333,6 +399,7 @@ fun ControlFieldBookScreen() {
                 (mode == "NTRIP_ONLY" && rtcmMode == "NTRIP"),
               enabled = isConnected,
               onClick = { RoverSessionRepository.setRtcmMode(mode) },
+              colors = chipColors,
               label = { Text(mode.removeSuffix("_ONLY"), maxLines = 1, softWrap = false) }
             )
           }
@@ -347,23 +414,24 @@ fun ControlFieldBookScreen() {
           Button(
             onClick = { RoverSessionRepository.setRouteRecording(!recActive) },
             enabled = isConnected,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = if (recActive) Color(0xFFB91C1C) else Color(0xFF0E6E3E)
-            ),
+            colors = hwPrimaryBtnColors(if (recActive) Color(0xFFB91C1C) else Color(0xFF0E6E3E)),
             contentPadding = btnPad
           ) { Text(if (recActive) "REC: ON (Stop)" else "REC: OFF (Start)", maxLines = 1, softWrap = false) }
 
           FilledTonalButton(
             onClick = { RoverSessionRepository.setSlaveDimmedMode(!isDimmed) },
             enabled = isConnected,
+            colors = tonalColors,
             contentPadding = btnPad
           ) { Text(if (isDimmed) "Rover Dim ON" else "Dim Rover", maxLines = 1, softWrap = false) }
 
           OutlinedButton(
             onClick = { RoverSessionRepository.requestScreenshot() },
             enabled = isConnected,
+            colors = outlinedColors,
+            border = btnBorder,
             contentPadding = btnPad
-          ) { Text("Screenshot", color = Color.White, maxLines = 1, softWrap = false) }
+          ) { Text("Screenshot", maxLines = 1, softWrap = false) }
         }
       }
     }
@@ -385,7 +453,7 @@ fun ControlFieldBookScreen() {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text("Bubble Level & Calibration (0x89)", color = Color.White, fontWeight = FontWeight.Bold)
+          Text("Bubble Level & Calibration (0x89)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
           Text(
             text = String.format(Locale.US, "P:%+.1f R:%+.1f", pitch, roll),
             color = bubbleCol,
@@ -421,20 +489,24 @@ fun ControlFieldBookScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("tare") },
             enabled = isConnected,
+            colors = tonalColors,
             contentPadding = btnPad
           ) { Text("TARE LEVEL", maxLines = 1, softWrap = false) }
 
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_start_or_finish") },
             enabled = isConnected,
+            colors = tonalColors,
             contentPadding = btnPad
           ) { Text("CAL MAG", maxLines = 1, softWrap = false) }
 
           OutlinedButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_cancel") },
             enabled = isConnected,
+            colors = outlinedColors,
+            border = btnBorder,
             contentPadding = btnPad
-          ) { Text("Cancel Cal", color = Color.White, maxLines = 1, softWrap = false) }
+          ) { Text("Cancel Cal", maxLines = 1, softWrap = false) }
         }
       }
     }
@@ -442,12 +514,13 @@ fun ControlFieldBookScreen() {
     // 4. Pole Geometry & Guidance Tuning Sync (0x8A)
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Pole Geometry & Line Scale (0x8A)", color = Color.White, fontWeight = FontWeight.Bold)
+        Text("Pole Geometry & Line Scale (0x8A)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(
             value = antHStr,
             onValueChange = { antHStr = it },
             label = { Text("Pole Hgt (m)") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(1f)
           )
@@ -455,6 +528,7 @@ fun ControlFieldBookScreen() {
             value = antSStr,
             onValueChange = { antSStr = it },
             label = { Text("Ant Spacing (m)") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(1f)
           )
@@ -464,6 +538,7 @@ fun ControlFieldBookScreen() {
             value = logMaxStr,
             onValueChange = { logMaxStr = it },
             label = { Text("Log Max (m)") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(1f)
           )
@@ -471,6 +546,7 @@ fun ControlFieldBookScreen() {
             value = fadeStr,
             onValueChange = { fadeStr = it },
             label = { Text("Audio Fade (m)") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.weight(1f)
           )
@@ -481,8 +557,17 @@ fun ControlFieldBookScreen() {
           verticalAlignment = Alignment.CenterVertically
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Apply Lever Arm ", color = Color(0xFFD1D5DB), style = MaterialTheme.typography.bodySmall)
-            Switch(checked = applyLevArm, onCheckedChange = { applyLevArm = it })
+            Text("Apply Lever Arm ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+            Switch(
+              checked = applyLevArm,
+              onCheckedChange = { applyLevArm = it },
+              colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF0284C7),
+                uncheckedThumbColor = Color(0xFFCBD5E1),
+                uncheckedTrackColor = Color(0xFF334155)
+              )
+            )
           }
           Button(
             onClick = {
@@ -495,6 +580,7 @@ fun ControlFieldBookScreen() {
               )
             },
             enabled = isConnected,
+            colors = hwPrimaryBtnColors(Color(0xFF0284C7)),
             contentPadding = btnPad
           ) { Text("Sync to Rover", maxLines = 1, softWrap = false) }
         }

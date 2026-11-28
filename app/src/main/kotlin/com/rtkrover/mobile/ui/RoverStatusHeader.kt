@@ -21,9 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fic.ble.sdk.FicConnectionPhase
@@ -184,16 +188,21 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically
       ) {
         val posTel = t?.takeIf { abs(it.tipLat) > 0.0001 || abs(it.tipLon) > 0.0001 }
-        HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A))
+        HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A), vPad = 1.dp)
         Text(
           text = if (posTel != null) {
             String.format(Locale.US, "%.8f, %.8f", posTel.tipLat, posTel.tipLon)
           } else {
             "---.--------, ---.--------"
           },
-          color = if (posTel != null) Color(0xFFE2E8F0) else Color(0xFF94A3B8),
+          color = if (posTel != null) Color(0xFFF8FAFC) else Color(0xFF94A3B8),
           fontFamily = FontFamily.Monospace,
-          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 13.sp,
+          style = @Suppress("DEPRECATION") TextStyle(
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeight = 14.sp
+          ),
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis,
@@ -208,14 +217,19 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         } else {
           "H:--"
         }
-        HeaderBadge(text = hgtStr, bg = Color(0xFF1E293B))
+        HeaderBadge(text = hgtStr, bg = Color(0xFF1E293B), fontSize = 12.sp, vPad = 1.dp)
       }
     }
   }
 }
 
 @Composable
-private fun HeaderBadge(text: String, bg: Color) {
+private fun HeaderBadge(
+  text: String,
+  bg: Color,
+  fontSize: TextUnit = 10.sp,
+  vPad: Dp = 2.dp
+) {
   Surface(
     color = bg,
     shape = RoundedCornerShape(4.dp)
@@ -225,11 +239,14 @@ private fun HeaderBadge(text: String, bg: Color) {
       color = Color.White,
       fontWeight = FontWeight.Bold,
       fontFamily = FontFamily.Monospace,
-      fontSize = 10.sp,
+      fontSize = fontSize,
+      style = @Suppress("DEPRECATION") TextStyle(
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+      ),
       maxLines = 1,
       softWrap = false,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+      modifier = Modifier.padding(horizontal = 6.dp, vertical = vPad)
     )
   }
 }

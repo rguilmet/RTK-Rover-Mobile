@@ -1,5 +1,6 @@
 package com.rtkrover.mobile.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rtkrover.mobile.service.RoverSessionRepository
 
@@ -62,10 +66,16 @@ fun RoverAppShell() {
             2 -> "Unified Stakeout"
             else -> "Field Book & Ctrl"
           }
-          Column {
+          Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
               text = "RTK-Rover  |  $subtitle",
               fontWeight = FontWeight.Bold,
+              fontSize = 17.sp,
+              color = Color(0xFFF8FAFC),
+              style = @Suppress("DEPRECATION") TextStyle(
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeight = 19.sp
+              ),
               maxLines = 1,
               softWrap = false,
               overflow = TextOverflow.Ellipsis
@@ -73,7 +83,11 @@ fun RoverAppShell() {
             Text(
               text = "Mobile v$appVersion",
               fontSize = 11.sp,
-              color = Color(0xFF94A3B8),
+              color = Color(0xFFCBD5E1),
+              style = @Suppress("DEPRECATION") TextStyle(
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeight = 12.sp
+              ),
               maxLines = 1,
               softWrap = false
             )

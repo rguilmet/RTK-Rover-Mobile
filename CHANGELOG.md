@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.1] - 2026-11-28
+### Changed
+- **High-Contrast Dark Field Theme, Header Typography & Bottom Controls:**
+  - Switched `RTKRoverMobileTheme` default to explicit high-contrast dark field palette (`onSurface = #F8FAFC`, bright borders/chips/inputs) and applied explicit bright/legible enabled + disabled colors across `HW` (`ControlFieldBookScreen`), `NAV` (`GuidanceScreen`), and `GIS` (`MapParcelScreen`) controls.
+  - Tightened spacing between `RTK-Rover` and `Mobile vX.Y.Z` in `RoverAppShell` TopAppBar and increased Row 3 `Lat, Lon` (`13.sp`) & `H:` (`12.sp`) readability without increasing row height.
+  - Moved `GIS` Map controls into a collapsible `Map Controls [-]` panel below the map (so the map starts directly under the persistent header) and moved `NAV` Dist/Station metrics + stakeout buttons directly below the Guidance Canvas (with collapsible `Phone Audio & Units`).
+
 ## [v0.3.0] - 2026-11-28
 ### Added
 - **Phase 2.8 -- Mobile Version Header, Crash-Safe SQLite Field Book & Hardware Control Console (`Ctrl`):**

@@ -1,7 +1,9 @@
 package com.rtkrover.mobile.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,11 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -106,152 +110,33 @@ fun GuidanceScreen() {
   val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
   val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
 
+  var audioExpanded by remember { mutableStateOf(false) }
+
   val target = guidance.activeTarget
   val tgtGuide = guidance.targetGuidance
   val lineGuide = guidance.lineStakeout
   val btnPad = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+  val tonalColors = ButtonDefaults.filledTonalButtonColors(
+    containerColor = Color(0xFF1E3A5F),
+    contentColor = Color.White,
+    disabledContainerColor = Color(0xFF1B2636),
+    disabledContentColor = Color(0xFF94A3B8)
+  )
+  val outlinedColors = ButtonDefaults.outlinedButtonColors(
+    contentColor = Color(0xFFF8FAFC),
+    disabledContentColor = Color(0xFF94A3B8)
+  )
+  val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
 
   Column(
     modifier = Modifier
       .fillMaxSize()
       .background(Color(0xFF0B1016))
-      .padding(10.dp)
+      .padding(8.dp)
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
-    // 1. Target & Stakeout Controls Card
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
-      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          val targetHeader = if (target.fromHere) {
-            "A: HERE  ->  B: ${target.labelB}"
-          } else {
-            "A: ${target.labelA}  ->  B: ${target.labelB}"
-          }
-          Text(
-            text = targetHeader,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f)
-          )
-          Surface(
-            color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
-            shape = MaterialTheme.shapes.small
-          ) {
-            Text(
-              text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
-              color = Color.White,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-              style = MaterialTheme.typography.labelSmall
-            )
-          }
-        }
-
-        val distTxt = tgtGuide?.let { GeodesicNavEngine.formatDistance(it.distanceM, useImperial) } ?: "--"
-        val lenTxt = lineGuide?.takeIf { it.valid }
-          ?.let { GeodesicNavEngine.formatDistance(it.totalLengthM, useImperial) } ?: "--"
-        val qBrg = lineGuide?.takeIf { it.valid }
-          ?.let { GeodesicNavEngine.formatQuadrantBearing(it.lineBearingDeg) } ?: "--"
-
-        Text(
-          text = "Dist->B: $distTxt  |  Line: $lenTxt  |  $qBrg",
-          color = Color(0xFF93C5FD),
-          fontFamily = FontFamily.Monospace,
-          style = MaterialTheme.typography.bodySmall,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis
-        )
-
-        if (lineGuide != null && lineGuide.valid) {
-          val stStr = GeodesicNavEngine.formatDistance(lineGuide.stationM, useImperial)
-          val remStr = GeodesicNavEngine.formatDistance(lineGuide.remainingM, useImperial)
-          val xteStr = GeodesicNavEngine.formatDistance(abs(lineGuide.offsetM), useImperial)
-          val side = when {
-            abs(lineGuide.offsetM) < 0.05 -> "ON LINE"
-            lineGuide.offsetM < 0 -> "GO RIGHT"
-            else -> "GO LEFT"
-          }
-          Text(
-            text = String.format(
-              Locale.US,
-              "Sta:%s (%+.0f%%)  Rem:%s  XTE:%s %s",
-              stStr,
-              lineGuide.pctComplete,
-              remStr,
-              xteStr,
-              side
-            ),
-            color = if (abs(lineGuide.offsetM) < 0.05) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
-
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.toggleAnchorMode() },
-            enabled = target.pointB != null,
-            contentPadding = btnPad
-          ) {
-            Text(
-              text = if (target.fromHere) "Switch A:DEED" else "Switch A:HERE",
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-
-          OutlinedButton(
-            onClick = { RoverSessionRepository.reanchorHereNow() },
-            enabled = target.pointB != null,
-            contentPadding = btnPad
-          ) {
-            Text("SET A", color = Color.White, maxLines = 1, softWrap = false)
-          }
-
-          if (target.pointA != null && target.pointB != null &&
-            (target.pointA.latitude != target.pointB.latitude || target.pointA.longitude != target.pointB.longitude)
-          ) {
-            FilledTonalButton(
-              onClick = { RoverSessionRepository.swapLineEnds() },
-              contentPadding = btnPad
-            ) {
-              Text("SWAP A<->B", maxLines = 1, softWrap = false)
-            }
-          }
-
-          if (target.kind == StakeoutKind.REMOTE_POINT || target.kind == StakeoutKind.REMOTE_LINE) {
-            OutlinedButton(
-              onClick = { RoverSessionRepository.clearRemoteGuidance() },
-              contentPadding = btnPad
-            ) {
-              Text("Restore CSV", color = Color.White, maxLines = 1, softWrap = false)
-            }
-          }
-        }
-      }
-    }
-
-    // 2. Unified Canvas: Rover Tile 0 Line-Up (3-case A-B-R framing) or Bullseye (<4.8m / >5.3m)
+    // 1. TOP CARD (Directly below persistent header): Unified Nav Guidance Canvas
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101720))) {
       Column(
         modifier = Modifier
@@ -273,7 +158,7 @@ fun GuidanceScreen() {
           Canvas(
             modifier = Modifier
               .fillMaxWidth()
-              .height(290.dp)
+              .height(285.dp)
           ) {
             val c = Offset(size.width * 0.5f, size.height * 0.5f)
             val maxR = minOf(size.width, size.height) * 0.44f
@@ -374,7 +259,7 @@ fun GuidanceScreen() {
           Canvas(
             modifier = Modifier
               .fillMaxWidth()
-              .height(310.dp)
+              .height(295.dp)
           ) {
             val midX = size.width * 0.5f
             val padTopY = 34f
@@ -384,7 +269,7 @@ fun GuidanceScreen() {
             val dMax = maxOf(guidance.lineLogMaxM, 2.0)
 
             val tickPaint = android.graphics.Paint().apply {
-              color = android.graphics.Color.GRAY
+              color = android.graphics.Color.LTGRAY
               textSize = 23f
               isAntiAlias = true
             }
@@ -408,7 +293,6 @@ fun GuidanceScreen() {
                 drawContext.canvas.nativeCanvas.drawText(tickLbl, midX + dx - 14f, size.height - 8f, tickPaint)
               }
             }
-            // Outer saturation envelope
             drawLine(Color(0xFF0F172A), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 2f)
             drawLine(Color(0xFF0F172A), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 2f)
 
@@ -458,11 +342,9 @@ fun GuidanceScreen() {
             val onLine = abs(offsetM) < 0.05
             val tieColor = if (onLine) Color(0xFF00FF7F) else Color(0xFFFFB300)
 
-            // Perpendicular tie to Foot on extended A-B line
             drawLine(tieColor, Offset(rx, ry), Offset(midX, yFoot), strokeWidth = 3.5f)
             drawCircle(tieColor, radius = 5.5f, center = Offset(midX, yFoot))
 
-            // Hypotenuse dashed line R -> B
             drawLine(
               color = Color(0xAAFFEA00),
               start = Offset(rx, ry),
@@ -516,7 +398,7 @@ fun GuidanceScreen() {
             } else {
               "Tap a corner or boundary segment on Map to start stakeout"
             },
-            color = Color(0xFFCBD5E1),
+            color = Color(0xFFE2E8F0),
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
@@ -527,49 +409,209 @@ fun GuidanceScreen() {
       }
     }
 
-    // 3. Phone Audio + Unit Controls Card
+    // 2. BOTTOM METRICS & CONTROLS (Directly below Nav screen, above bottom tab bar)
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
-      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Phone Stakeout Audio & Units", color = Color.White, fontWeight = FontWeight.Bold)
+      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Button(
-            onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
-            colors = ButtonDefaults.buttonColors(
-              containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155)
-            ),
-            contentPadding = btnPad
+          val targetHeader = if (target.fromHere) {
+            "A: HERE  ->  B: ${target.labelB}"
+          } else {
+            "A: ${target.labelA}  ->  B: ${target.labelB}"
+          }
+          Text(
+            text = targetHeader,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f)
+          )
+          Surface(
+            color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
+            shape = MaterialTheme.shapes.small
           ) {
             Text(
-              text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
+              text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
+              color = Color.White,
+              fontWeight = FontWeight.Bold,
               maxLines = 1,
               softWrap = false,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (useImperial) "ft" else "m", color = Color.White, fontWeight = FontWeight.Bold)
-            Switch(
-              checked = useImperial,
-              onCheckedChange = { RoverSessionRepository.setUseImperialUnits(it) }
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              style = MaterialTheme.typography.labelSmall
             )
           }
         }
+
+        val distTxt = tgtGuide?.let { GeodesicNavEngine.formatDistance(it.distanceM, useImperial) } ?: "--"
+        val lenTxt = lineGuide?.takeIf { it.valid }
+          ?.let { GeodesicNavEngine.formatDistance(it.totalLengthM, useImperial) } ?: "--"
+        val qBrg = lineGuide?.takeIf { it.valid }
+          ?.let { GeodesicNavEngine.formatQuadrantBearing(it.lineBearingDeg) } ?: "--"
+
+        Text(
+          text = "Dist->B: $distTxt  |  Line: $lenTxt  |  $qBrg",
+          color = Color(0xFF93C5FD),
+          fontFamily = FontFamily.Monospace,
+          style = MaterialTheme.typography.bodySmall,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
+
+        if (lineGuide != null && lineGuide.valid) {
+          val stStr = GeodesicNavEngine.formatDistance(lineGuide.stationM, useImperial)
+          val remStr = GeodesicNavEngine.formatDistance(lineGuide.remainingM, useImperial)
+          val xteStr = GeodesicNavEngine.formatDistance(abs(lineGuide.offsetM), useImperial)
+          val side = when {
+            abs(lineGuide.offsetM) < 0.05 -> "ON LINE"
+            lineGuide.offsetM < 0 -> "GO RIGHT"
+            else -> "GO LEFT"
+          }
+          Text(
+            text = String.format(
+              Locale.US,
+              "Sta:%s (%+.0f%%)  Rem:%s  XTE:%s %s",
+              stStr,
+              lineGuide.pctComplete,
+              remStr,
+              xteStr,
+              side
+            ),
+            color = if (abs(lineGuide.offsetM) < 0.05) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          FilledTonalButton(
+            onClick = { RoverSessionRepository.toggleAnchorMode() },
+            enabled = target.pointB != null,
+            colors = tonalColors,
+            contentPadding = btnPad
+          ) {
+            Text(
+              text = if (target.fromHere) "Switch A:DEED" else "Switch A:HERE",
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+
+          OutlinedButton(
+            onClick = { RoverSessionRepository.reanchorHereNow() },
+            enabled = target.pointB != null,
+            colors = outlinedColors,
+            border = btnBorder,
+            contentPadding = btnPad
+          ) {
+            Text("SET A", maxLines = 1, softWrap = false)
+          }
+
+          if (target.pointA != null && target.pointB != null &&
+            (target.pointA.latitude != target.pointB.latitude || target.pointA.longitude != target.pointB.longitude)
+          ) {
+            FilledTonalButton(
+              onClick = { RoverSessionRepository.swapLineEnds() },
+              colors = tonalColors,
+              contentPadding = btnPad
+            ) {
+              Text("SWAP A<->B", maxLines = 1, softWrap = false)
+            }
+          }
+
+          if (target.kind == StakeoutKind.REMOTE_POINT || target.kind == StakeoutKind.REMOTE_LINE) {
+            OutlinedButton(
+              onClick = { RoverSessionRepository.clearRemoteGuidance() },
+              colors = outlinedColors,
+              border = btnBorder,
+              contentPadding = btnPad
+            ) {
+              Text("Restore CSV", maxLines = 1, softWrap = false)
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Collapsible Phone Stakeout Audio & Units Card
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
+      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { audioExpanded = !audioExpanded },
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TTS Voice ", color = Color(0xFFD1D5DB), style = MaterialTheme.typography.bodySmall)
-            Switch(checked = ttsOn, onCheckedChange = { RoverSessionRepository.setTtsEnabled(it) })
+          Text(
+            text = "Phone Stakeout Audio & Units (${if (useImperial) "ft" else "m"})",
+            color = Color(0xFFF8FAFC),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+          )
+          Text(
+            text = if (audioExpanded) "[-]" else "[+]",
+            color = Color(0xFF38BDF8),
+            fontWeight = FontWeight.Bold
+          )
+        }
+        if (audioExpanded) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Button(
+              onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
+              colors = ButtonDefaults.buttonColors(
+                containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
+                contentColor = Color.White
+              ),
+              contentPadding = btnPad
+            ) {
+              Text(
+                text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(if (useImperial) "ft" else "m", color = Color.White, fontWeight = FontWeight.Bold)
+              Switch(
+                checked = useImperial,
+                onCheckedChange = { RoverSessionRepository.setUseImperialUnits(it) }
+              )
+            }
           }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Geiger L/R ", color = Color(0xFFD1D5DB), style = MaterialTheme.typography.bodySmall)
-            Switch(checked = geigerOn, onCheckedChange = { RoverSessionRepository.setGeigerEnabled(it) })
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text("TTS Voice ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+              Switch(checked = ttsOn, onCheckedChange = { RoverSessionRepository.setTtsEnabled(it) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text("Geiger L/R ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+              Switch(checked = geigerOn, onCheckedChange = { RoverSessionRepository.setGeigerEnabled(it) })
+            }
           }
         }
       }
