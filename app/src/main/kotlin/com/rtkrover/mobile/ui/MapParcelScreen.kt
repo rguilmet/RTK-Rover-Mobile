@@ -1,10 +1,5 @@
 package com.rtkrover.mobile.ui
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,14 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -59,17 +52,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.sp
 import com.fic.ble.sdk.FicConnectionPhase
-import com.rtkrover.mobile.gis.SurveyDataset
-import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.gis.SurveyWaypoint
 import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
 import com.rtkrover.mobile.ui.theme.RoverButtonShape
-import java.io.File
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -80,22 +70,6 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-
-private enum class PendingExportFormat(val defaultFilename: String, val mimeType: String) {
-  CSV("parcel_export.csv", "text/csv"),
-  GEOJSON("parcel_export.geojson", "application/geo+json"),
-  KML("parcel_export.kml", "application/vnd.google-earth.kml+xml"),
-  DXF("parcel_export.dxf", "application/dxf")
-}
-
-private fun queryDisplayName(context: Context, uri: Uri): String {
-  context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-    if (c.moveToFirst()) {
-      return c.getString(0) ?: "import"
-    }
-  }
-  return uri.lastPathSegment ?: "import"
-}
 
 @Composable
 fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
@@ -111,8 +85,6 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   val layer by RoverSessionRepository.baseMapLayer.collectAsState()
   val mbTilesName by RoverSessionRepository.mbTilesName.collectAsState()
   val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
-  val roverSdFiles by RoverSessionRepository.roverSdWaypointFiles.collectAsState()
-  val localFiles by RoverSessionRepository.localWaypointFiles.collectAsState()
   val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
 
   var centerLat by remember { mutableDoubleStateOf(42.3601) }
@@ -123,10 +95,6 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   var selectedEdge by remember { mutableStateOf<Pair<SurveyWaypoint, SurveyWaypoint>?>(null) }
   var linePointA by remember { mutableStateOf<SurveyWaypoint?>(null) }
   var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
-  var controlsExpanded by remember { mutableStateOf(true) }
-  var showExportMenu by remember { mutableStateOf(false) }
-  var showFileSwitcher by remember { mutableStateOf(false) }
-  var pendingExport by remember { mutableStateOf<PendingExportFormat?>(null) }
 
   // Follow ground tip when Follow Rover is toggled on
   LaunchedEffect(telem, followRover) {
@@ -145,65 +113,6 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         centerLat = pts.map { it.latitude }.average()
         centerLon = pts.map { it.longitude }.average()
       }
-    }
-  }
-
-  val importLauncher = rememberLauncherForActivityResult(
-    ActivityResultContracts.OpenDocument()
-  ) { uri ->
-    if (uri == null) return@rememberLauncherForActivityResult
-    val name = queryDisplayName(context, uri)
-    val low = name.lowercase(Locale.US)
-    runCatching {
-      if (low.endsWith(".mbtiles")) {
-        val dest = File(context.cacheDir, "imported_map.mbtiles")
-        context.contentResolver.openInputStream(uri)?.use { inp ->
-          dest.outputStream().use { out -> inp.copyTo(out) }
-        }
-        RoverSessionRepository.loadMbTilesFile(dest, name)
-      } else {
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val parsed = when {
-          low.endsWith(".geojson") || low.endsWith(".json") -> SurveyFileInterop.parseGeoJson(text, name)
-          low.endsWith(".kml") -> SurveyFileInterop.parseKml(text, name)
-          low.endsWith(".dxf") -> SurveyFileInterop.parseDxf(
-            text,
-            name,
-            fallbackOriginLat = telem?.tipLat ?: centerLat,
-            fallbackOriginLon = telem?.tipLon ?: centerLon
-          )
-          else -> SurveyFileInterop.parseCsv(text, name, fromRoverSd = false)
-        }
-        RoverSessionRepository.loadDataset(parsed)
-        followRover = false
-        if (parsed.waypoints.isNotEmpty()) {
-          centerLat = parsed.waypoints.map { it.latitude }.average()
-          centerLon = parsed.waypoints.map { it.longitude }.average()
-          zoom = 18.0
-        }
-      }
-    }.onFailure {
-      RoverSessionRepository.appendLog("GIS", "Import failed: ${it.message}")
-    }
-  }
-
-  val exportLauncher = rememberLauncherForActivityResult(
-    ActivityResultContracts.CreateDocument("*/*")
-  ) { uri ->
-    val fmt = pendingExport ?: return@rememberLauncherForActivityResult
-    pendingExport = null
-    if (uri == null) return@rememberLauncherForActivityResult
-    runCatching {
-      val payload = when (fmt) {
-        PendingExportFormat.CSV -> SurveyFileInterop.exportRoverCsv(dataset)
-        PendingExportFormat.GEOJSON -> SurveyFileInterop.exportGeoJson(dataset)
-        PendingExportFormat.KML -> SurveyFileInterop.exportKml(dataset)
-        PendingExportFormat.DXF -> SurveyFileInterop.exportDxf(dataset)
-      }
-      context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
-      RoverSessionRepository.appendLog("GIS", "Exported ${fmt.name} (${dataset.waypoints.size} pts)")
-    }.onFailure {
-      RoverSessionRepository.appendLog("GIS", "Export error: ${it.message}")
     }
   }
 
@@ -464,51 +373,35 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         }
       }
 
-      // Floating Top-Start Map Overlays: CTR R (auto-center on live Rover) + REC ON/OFF (0x86 SD route logger)
-      val isConnected = conn.phase == FicConnectionPhase.CONNECTED
-      val recActive = (inst.runtime["rec_active"] as? Boolean) ?: (telem?.recActive ?: false)
-      Row(
+      // Floating Top-Start North Indicator (matching NAV MAP mode, always North-Up)
+      Canvas(
         modifier = Modifier
           .align(Alignment.TopStart)
-          .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+          .padding(8.dp)
+          .size(width = 30.dp, height = 42.dp)
       ) {
-        Surface(
-          color = if (followRover) Color(0xFF0E6E3E) else Color(0xCC111827),
-          shape = MaterialTheme.shapes.small,
-          border = BorderStroke(1.dp, if (followRover) Color(0xFF34D399) else Color(0xFF475569)),
-          modifier = Modifier.clickable { followRover = !followRover }
-        ) {
-          Text(
-            text = if (followRover) "CTR R: ON" else "CTR R",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-          )
+        val badgeR = 14.dp.toPx()
+        val nCenter = Offset(size.width * 0.5f, badgeR + 1.dp.toPx())
+        drawCircle(Color(0xBB0B1016), radius = badgeR, center = nCenter)
+        drawCircle(Color(0xFF475569), radius = badgeR, center = nCenter, style = Stroke(width = 1.dp.toPx()))
+        val arrowLen = 10.dp.toPx()
+        val headLen = 5.dp.toPx()
+        val tip = Offset(nCenter.x, nCenter.y - arrowLen)
+        val wingDx = (sin(0.52) * headLen).toFloat()
+        val wingDy = (cos(0.52) * headLen).toFloat()
+        val arrowSw = 2.dp.toPx()
+        drawLine(Color(0xFFFF5252), nCenter, tip, strokeWidth = arrowSw)
+        drawLine(Color(0xFFFF5252), tip, Offset(tip.x - wingDx, tip.y + wingDy), strokeWidth = arrowSw)
+        drawLine(Color(0xFFFF5252), tip, Offset(tip.x + wingDx, tip.y + wingDy), strokeWidth = arrowSw)
+        val nPaint = android.graphics.Paint().apply {
+          color = android.graphics.Color.WHITE
+          textSize = 9.5.sp.toPx()
+          isFakeBoldText = true
+          textAlign = android.graphics.Paint.Align.CENTER
+          isAntiAlias = true
+          setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
         }
-
-        Surface(
-          color = if (recActive) Color(0xFFB91C1C) else Color(0xCC111827),
-          shape = MaterialTheme.shapes.small,
-          border = BorderStroke(1.dp, if (recActive) Color(0xFFFCA5A5) else Color(0xFF475569)),
-          modifier = Modifier.clickable(enabled = isConnected) {
-            RoverSessionRepository.setRouteRecording(!recActive)
-          }
-        ) {
-          Text(
-            text = if (recActive) "REC ON" else "REC OFF",
-            color = if (isConnected || recActive) Color.White else Color(0xFF94A3B8),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-          )
-        }
+        drawContext.canvas.nativeCanvas.drawText("N", nCenter.x, nCenter.y + badgeR + 10.dp.toPx(), nPaint)
       }
 
       // Empty Offline MBTiles Hint Banner
@@ -725,176 +618,59 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           }
         }
       }
-    }
 
-    // Bottom Collapsible Map Controls Panel (above bottom nav bar)
-    HorizontalDivider(color = Color(0xFF1E293B))
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .zIndex(1f)
-        .background(Color(0xFF111827))
-        .padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clickable { controlsExpanded = !controlsExpanded }
-          .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Map Controls (${layer.label} | ${dataset.name.substringAfterLast('/')})",
-          color = Color(0xFFE2E8F0),
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.labelSmall,
-          modifier = Modifier.weight(1f)
-        )
-        Text(
-          text = if (controlsExpanded) "[-]" else "[+]",
-          color = Color(0xFF38BDF8),
-          fontWeight = FontWeight.Bold,
-          style = MaterialTheme.typography.labelSmall
-        )
-      }
-
-      if (controlsExpanded) {
-        val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-        val outlinedColors = ButtonDefaults.outlinedButtonColors(
-          contentColor = Color(0xFFF8FAFC),
-          disabledContentColor = Color(0xFF94A3B8)
-        )
-        val tonalColors = ButtonDefaults.filledTonalButtonColors(
-          containerColor = Color(0xFF1E3A5F),
-          contentColor = Color.White,
-          disabledContainerColor = Color(0xFF1B2636),
-          disabledContentColor = Color(0xFF94A3B8)
-        )
-        val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
-
-        ScrollableActionRow(
-          edgeBgColor = Color(0xFF111827),
-          horizontalSpacing = 6.dp
+      // Floating Bottom Map Overlays: CTR R, REC ON/OFF, FIT, CLR TRK (hidden while Tap-to-Stake card is open)
+      if (wp == null && edge == null) {
+        val isConnected = conn.phase == FicConnectionPhase.CONNECTED
+        val recActive = (inst.runtime["rec_active"] as? Boolean) ?: (telem?.recActive ?: false)
+        Row(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          if (layer == BaseMapLayer.DARK_CAD) {
-            OutlinedButton(
-              onClick = { RoverSessionRepository.cycleBaseMapLayer() },
-              shape = RoverButtonShape,
-              colors = outlinedColors,
-              border = btnBorder,
-              contentPadding = compactPadding
-            ) { Text(layer.label, maxLines = 1, softWrap = false) }
-          } else {
-            Button(
-              onClick = { RoverSessionRepository.cycleBaseMapLayer() },
-              shape = RoverButtonShape,
-              colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF0284C7),
-                contentColor = Color.White
-              ),
-              contentPadding = compactPadding
-            ) { Text(layer.label, maxLines = 1, softWrap = false) }
+          Surface(
+            color = if (followRover) Color(0xFF0E6E3E) else Color(0xCC111827),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, if (followRover) Color(0xFF34D399) else Color(0xFF475569)),
+            modifier = Modifier.clickable { followRover = !followRover }
+          ) {
+            Text(
+              text = if (followRover) "CTR R: ON" else "CTR R",
+              color = Color.White,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              softWrap = false,
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
           }
 
-          Box {
-            FilledTonalButton(
-              onClick = {
-                showFileSwitcher = true
-                if (conn.phase == FicConnectionPhase.CONNECTED && roverSdFiles.isEmpty()) {
-                  RoverSessionRepository.refreshRoverSdWaypointFiles()
-                }
-              },
-              shape = RoverButtonShape,
-              colors = tonalColors,
-              contentPadding = compactPadding
-            ) {
-              val curShort = dataset.name.substringAfterLast('/').take(18)
-              Text("$curShort v", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          Surface(
+            color = if (recActive) Color(0xFFB91C1C) else Color(0xCC111827),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, if (recActive) Color(0xFFFCA5A5) else Color(0xFF475569)),
+            modifier = Modifier.clickable(enabled = isConnected) {
+              RoverSessionRepository.setRouteRecording(!recActive)
             }
-            DropdownMenu(
-              expanded = showFileSwitcher,
-              onDismissRequest = { showFileSwitcher = false },
-              modifier = Modifier.background(Color(0xFF1E293B))
-            ) {
-              if (conn.phase == FicConnectionPhase.CONNECTED) {
-                DropdownMenuItem(
-                  text = { Text("Refresh SD File List", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
-                  onClick = { RoverSessionRepository.refreshRoverSdWaypointFiles() }
-                )
-                DropdownMenuItem(
-                  text = { Text("Pull Active Rover CSV", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) },
-                  onClick = {
-                    showFileSwitcher = false
-                    RoverSessionRepository.pullActiveCsvFromRover()
-                  }
-                )
-                roverSdFiles.forEach { fname ->
-                  val isActive = dataset.fromRoverSd &&
-                    dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
-                  DropdownMenuItem(
-                    text = {
-                      Text(
-                        text = "[SD] $fname${if (isActive) " *" else ""}",
-                        color = if (isActive) Color(0xFF00FF7F) else Color(0xFFF8FAFC),
-                        fontFamily = FontFamily.Monospace
-                      )
-                    },
-                    onClick = {
-                      showFileSwitcher = false
-                      RoverSessionRepository.switchRoverWaypointFile(fname)
-                    }
-                  )
-                }
-              }
-              localFiles.forEach { fname ->
-                val isActive = !dataset.fromRoverSd &&
-                  dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      text = "[PH] $fname${if (isActive) " *" else ""}",
-                      color = if (isActive) Color(0xFF00FF7F) else Color(0xFFF8FAFC),
-                      fontFamily = FontFamily.Monospace
-                    )
-                  },
-                  onClick = {
-                    showFileSwitcher = false
-                    RoverSessionRepository.loadLocalWaypointFile(fname)
-                  }
-                )
-              }
-              if (roverSdFiles.isEmpty() && localFiles.isEmpty()) {
-                DropdownMenuItem(
-                  text = { Text("No CSVs found yet", color = Color(0xFF94A3B8)) },
-                  onClick = { showFileSwitcher = false }
-                )
-              }
-            }
+          ) {
+            Text(
+              text = if (recActive) "REC ON" else "REC OFF",
+              color = if (isConnected || recActive) Color.White else Color(0xFF94A3B8),
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              softWrap = false,
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
           }
 
-          OutlinedButton(
-            onClick = { importLauncher.launch(arrayOf("*/*")) },
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = compactPadding
-          ) { Text("Import GIS/MBT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-          OutlinedButton(
-            onClick = { showExportMenu = !showExportMenu },
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = compactPadding
-          ) { Text("Export", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-          OutlinedButton(
-            onClick = {
+          Surface(
+            color = Color(0xCC111827),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, Color(0xFF475569)),
+            modifier = Modifier.clickable {
               followRover = false
               val pts = dataset.waypoints
               if (pts.isNotEmpty()) {
@@ -902,43 +678,55 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 centerLon = pts.map { it.longitude }.average()
                 zoom = 17.5
               }
-            },
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = compactPadding
-          ) { Text("Fit", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-
-          OutlinedButton(
-            onClick = { RoverSessionRepository.clearBreadcrumbs() },
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = compactPadding
-          ) { Text("Clear Track", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-        }
-
-        if (showExportMenu) {
-          ScrollableActionRow(
-            edgeBgColor = Color(0xFF111827),
-            horizontalSpacing = 6.dp
-          ) {
-            for (fmt in PendingExportFormat.entries) {
-              FilledTonalButton(
-                onClick = {
-                  showExportMenu = false
-                  pendingExport = fmt
-                  exportLauncher.launch(fmt.defaultFilename)
-                },
-                shape = RoverButtonShape,
-                colors = tonalColors,
-                contentPadding = compactPadding
-              ) { Text(fmt.name, maxLines = 1, softWrap = false) }
             }
+          ) {
+            Text(
+              text = "FIT",
+              color = Color.White,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              softWrap = false,
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+          }
+
+          Surface(
+            color = Color(0xCC111827),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, Color(0xFF475569)),
+            modifier = Modifier.clickable { RoverSessionRepository.clearBreadcrumbs() }
+          ) {
+            Text(
+              text = "CLR TRK",
+              color = Color.White,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              softWrap = false,
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
           }
         }
       }
     }
+
+    // Shared Always-Visible Bottom Action Bar (consistent across GIS and NAV tabs)
+    SharedNavMapActionBar(
+      activeLayer = layer,
+      onCycleLayer = { RoverSessionRepository.cycleBaseMapLayer() },
+      bgColor = Color(0xFF111827),
+      fallbackOriginLat = telem?.tipLat ?: centerLat,
+      fallbackOriginLon = telem?.tipLon ?: centerLon,
+      onDatasetImported = { parsed ->
+        followRover = false
+        if (parsed.waypoints.isNotEmpty()) {
+          centerLat = parsed.waypoints.map { it.latitude }.average()
+          centerLon = parsed.waypoints.map { it.longitude }.average()
+          zoom = 18.0
+        }
+      }
+    )
   }
 }
 

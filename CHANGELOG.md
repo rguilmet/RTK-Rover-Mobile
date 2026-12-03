@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.5.6] - 2026-12-03
+### Changed
+- **Shared Always-Visible `Map` & `Guide` Bottom Action Bar (`SharedNavMapActionBar.kt`):**
+  - Replaced both the collapsible `Map Controls [-]` panel on `Map` (`GIS`) and the inline button bar on `Guide` (`NAV`) with one always-visible bottom `ScrollableActionRow` containing: per-tab layer cycler (`CAD` / `SAT` / `OSM` / `MBTILE`), system-wide waypoint file selector (`<filename> v`), active anchor indicator/toggle (`A:HERE` / `A:DEED`), `SET A`, `SWAP A<->B`, `Import GIS/MBT`, and `Export` (dropping redundant `Restore CSV`).
+- **`Map` (`GIS`) North Badge & Bottom Overlays (`MapParcelScreen.kt`):**
+  - Added a North-Up `N` indicator badge at top-left matching `Guide` (`NAV`), while keeping the top-right zoom/target readout in place.
+  - Moved `CTR R` and `REC` pills to the bottom of the Map tile alongside new `FIT` and `CLR TRK` pills (automatically hiding while a Tap-to-Stake popup card is open).
+- **Moved Audio & Units to `Setup` (`SettingsScreen.kt`):**
+  - Moved `Phone Stakeout Audio & Units` (`Phone Audio ON/OFF`, `ft/m`, `TTS`, `Geiger L/R`) out of `Guide` (`NAV`) into a collapsible card on the Gear `Setup` tab.
+
 ## [v0.5.5] - 2026-12-03
 ### Changed
 - **Unified `CAD` / `SAT` / `OSM` / `MBTILE` Layer Toggle Across `Map` & `Guide` (`MapParcelScreen.kt`, `GuidanceScreen.kt`):**

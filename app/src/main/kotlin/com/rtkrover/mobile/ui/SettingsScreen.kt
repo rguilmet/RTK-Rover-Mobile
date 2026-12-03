@@ -184,6 +184,10 @@ fun SettingsScreen() {
   val ntripCfg by RoverSessionRepository.ntripConfig.collectAsState()
   val wakeLockOn by RoverSessionRepository.wakeLockEnabled.collectAsState()
   val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
+  val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
+  val phoneAudio by RoverSessionRepository.phoneAudioEnabled.collectAsState()
+  val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
+  val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
   val logs by RoverSessionRepository.logs.collectAsState()
 
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
@@ -236,6 +240,7 @@ fun SettingsScreen() {
   var ntripExpanded by remember { mutableStateOf(true) }
   var radioExpanded by remember { mutableStateOf(false) }
   var poleExpanded by remember { mutableStateOf(false) }
+  var audioExpanded by remember { mutableStateOf(false) }
   var logsExpanded by remember { mutableStateOf(false) }
 
   var antHStr by remember { mutableStateOf("1.80") }
@@ -671,7 +676,68 @@ fun SettingsScreen() {
       }
     }
 
-    // 5. FICP Session Logs
+    // 5. Phone Stakeout Audio & Units
+    CollapsibleSettingsCard(
+      title = "Phone Stakeout Audio & Units",
+      summary = "Audio:${if (phoneAudio) "ON" else "OFF"} | ${if (useImperial) "ft" else "m"} | TTS:${if (ttsOn) "ON" else "OFF"} | Geiger:${if (geigerOn) "ON" else "OFF"}",
+      expanded = audioExpanded,
+      onToggle = { audioExpanded = !audioExpanded }
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Button(
+          onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
+          shape = RoverButtonShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
+            contentColor = Color.White
+          ),
+          contentPadding = btnPad
+        ) {
+          Text(
+            text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(if (useImperial) "ft" else "m", color = Color.White, fontWeight = FontWeight.Bold)
+          Switch(
+            checked = useImperial,
+            onCheckedChange = { RoverSessionRepository.setUseImperialUnits(it) },
+            colors = switchColors
+          )
+        }
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("TTS Voice ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+          Switch(
+            checked = ttsOn,
+            onCheckedChange = { RoverSessionRepository.setTtsEnabled(it) },
+            colors = switchColors
+          )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Geiger L/R ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+          Switch(
+            checked = geigerOn,
+            onCheckedChange = { RoverSessionRepository.setGeigerEnabled(it) },
+            colors = switchColors
+          )
+        }
+      }
+    }
+
+    // 6. FICP Session Logs
     CollapsibleSettingsCard(
       title = "FICP Session Logs (${logs.size})",
       summary = logs.lastOrNull()?.let { "[${it.tag}] ${it.message}" } ?: "No events yet",

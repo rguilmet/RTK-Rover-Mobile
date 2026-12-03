@@ -1,13 +1,10 @@
 package com.rtkrover.mobile.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,22 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,8 +48,6 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
-import com.rtkrover.mobile.service.StakeoutKind
-import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -618,15 +606,10 @@ fun GuidanceScreen() {
   val telem by RoverSessionRepository.telemetry.collectAsState()
   val guidance by RoverSessionRepository.activeGuidance.collectAsState()
   val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
-  val phoneAudio by RoverSessionRepository.phoneAudioEnabled.collectAsState()
-  val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
-  val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
   val navMapLayer by RoverSessionRepository.navMapLayer.collectAsState()
   val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
 
   val showNavMap = navMapLayer != BaseMapLayer.DARK_CAD
-
-  var audioExpanded by remember { mutableStateOf(false) }
 
   val target = guidance.activeTarget
   val tgtGuide = guidance.targetGuidance
@@ -645,27 +628,19 @@ fun GuidanceScreen() {
     fixType = telem?.fixType ?: 0
   )
 
-  val btnPad = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-  val tonalColors = ButtonDefaults.filledTonalButtonColors(
-    containerColor = Color(0xFF1E3A5F),
-    contentColor = Color.White,
-    disabledContainerColor = Color(0xFF1B2636),
-    disabledContentColor = Color(0xFF94A3B8)
-  )
-  val outlinedColors = ButtonDefaults.outlinedButtonColors(
-    contentColor = Color(0xFFF8FAFC),
-    disabledContentColor = Color(0xFF94A3B8)
-  )
-  val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
-
   Column(
     modifier = Modifier
       .fillMaxSize()
       .background(Color(0xFF0B1016))
-      .padding(8.dp)
-      .verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .padding(8.dp)
+        .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
     // 1. TOP CARD (Directly below persistent header): Unified Nav Guidance Canvas
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101720))) {
       Column(
@@ -1274,157 +1249,16 @@ fun GuidanceScreen() {
             softWrap = false
           )
         }
-
-        ScrollableActionRow(
-          edgeBgColor = Color(0xFF151E29),
-          horizontalSpacing = 6.dp
-        ) {
-          if (navMapLayer == BaseMapLayer.DARK_CAD) {
-            OutlinedButton(
-              onClick = { RoverSessionRepository.cycleNavMapLayer() },
-              shape = RoverButtonShape,
-              colors = outlinedColors,
-              border = btnBorder,
-              contentPadding = btnPad
-            ) {
-              Text(navMapLayer.label, maxLines = 1, softWrap = false)
-            }
-          } else {
-            Button(
-              onClick = { RoverSessionRepository.cycleNavMapLayer() },
-              shape = RoverButtonShape,
-              colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF0284C7),
-                contentColor = Color.White
-              ),
-              contentPadding = btnPad
-            ) {
-              Text(navMapLayer.label, maxLines = 1, softWrap = false)
-            }
-          }
-
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.toggleAnchorMode() },
-            enabled = target.pointB != null,
-            shape = RoverButtonShape,
-            colors = tonalColors,
-            contentPadding = btnPad
-          ) {
-            Text(
-              text = if (target.fromHere) "Switch A:DEED" else "Switch A:HERE",
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-
-          OutlinedButton(
-            onClick = { RoverSessionRepository.reanchorHereNow() },
-            enabled = target.pointB != null,
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = btnPad
-          ) {
-            Text("SET A", maxLines = 1, softWrap = false)
-          }
-
-          if (target.pointA != null && target.pointB != null &&
-            (target.pointA.latitude != target.pointB.latitude || target.pointA.longitude != target.pointB.longitude)
-          ) {
-            FilledTonalButton(
-              onClick = { RoverSessionRepository.swapLineEnds() },
-              shape = RoverButtonShape,
-              colors = tonalColors,
-              contentPadding = btnPad
-            ) {
-              Text("SWAP A<->B", maxLines = 1, softWrap = false)
-            }
-          }
-
-          if (target.kind == StakeoutKind.REMOTE_POINT || target.kind == StakeoutKind.REMOTE_LINE) {
-            OutlinedButton(
-              onClick = { RoverSessionRepository.clearRemoteGuidance() },
-              shape = RoverButtonShape,
-              colors = outlinedColors,
-              border = btnBorder,
-              contentPadding = btnPad
-            ) {
-              Text("Restore CSV", maxLines = 1, softWrap = false)
-            }
-          }
-        }
       }
     }
-
-    // 3. Collapsible Phone Stakeout Audio & Units Card
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
-      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clickable { audioExpanded = !audioExpanded },
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Phone Stakeout Audio & Units (${if (useImperial) "ft" else "m"})",
-            color = Color(0xFFF8FAFC),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false
-          )
-          Text(
-            text = if (audioExpanded) "[-]" else "[+]",
-            color = Color(0xFF38BDF8),
-            fontWeight = FontWeight.Bold
-          )
-        }
-        if (audioExpanded) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Button(
-              onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
-              shape = RoverButtonShape,
-              colors = ButtonDefaults.buttonColors(
-                containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
-                contentColor = Color.White
-              ),
-              contentPadding = btnPad
-            ) {
-              Text(
-                text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text(if (useImperial) "ft" else "m", color = Color.White, fontWeight = FontWeight.Bold)
-              Switch(
-                checked = useImperial,
-                onCheckedChange = { RoverSessionRepository.setUseImperialUnits(it) }
-              )
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text("TTS Voice ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-              Switch(checked = ttsOn, onCheckedChange = { RoverSessionRepository.setTtsEnabled(it) })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text("Geiger L/R ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-              Switch(checked = geigerOn, onCheckedChange = { RoverSessionRepository.setGeigerEnabled(it) })
-            }
-          }
-        }
-      }
     }
+
+    SharedNavMapActionBar(
+      activeLayer = navMapLayer,
+      onCycleLayer = { RoverSessionRepository.cycleNavMapLayer() },
+      bgColor = Color(0xFF111827),
+      fallbackOriginLat = telem?.tipLat ?: 42.3601,
+      fallbackOriginLon = telem?.tipLon ?: -71.0940
+    )
   }
 }
