@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.1] - 2026-12-03
+### Changed
+- **Unified Button Corner Geometry (`RoverButtonShape`):**
+  - Replaced Material 3's default pill-shaped (`CircleShape`) buttons with a shared `RoverButtonShape` (`RoundedCornerShape(8.dp)` in `ui/theme/Theme.kt`) across every `Button`, `FilledTonalButton`, and `OutlinedButton` control in all screens so buttons visually match `FilterChip` and `MaterialTheme.shapes.small` overlays.
+
 ## [v0.5.0] - 2026-12-03
 ### Changed
 - **Rover-Aligned Tabs, Dropdowns, Tables & Dedicated Compass/Level (`v0.5.0`):**

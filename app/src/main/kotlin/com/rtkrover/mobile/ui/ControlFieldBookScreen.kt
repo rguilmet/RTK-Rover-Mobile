@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.hypot
 
@@ -198,6 +199,7 @@ fun ControlFieldBookScreen() {
           Button(
             onClick = { RoverSessionRepository.setRouteRecording(!recActive) },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = hwPrimaryBtnColors(if (recActive) Color(0xFFB91C1C) else Color(0xFF0E6E3E)),
             contentPadding = btnPad
           ) { Text(if (recActive) "REC: ON (Stop)" else "REC: OFF (Start)", maxLines = 1, softWrap = false) }
@@ -205,6 +207,7 @@ fun ControlFieldBookScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.setSlaveDimmedMode(!isDimmed) },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) { Text(if (isDimmed) "Rover Dim ON" else "Dim Rover", maxLines = 1, softWrap = false) }
@@ -212,6 +215,7 @@ fun ControlFieldBookScreen() {
           OutlinedButton(
             onClick = { RoverSessionRepository.requestScreenshot() },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = btnPad
@@ -272,6 +276,7 @@ fun ControlFieldBookScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("tare") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) { Text("TARE LEVEL", maxLines = 1, softWrap = false) }
@@ -279,6 +284,7 @@ fun ControlFieldBookScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_start_or_finish") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) { Text("CAL MAG", maxLines = 1, softWrap = false) }
@@ -286,6 +292,7 @@ fun ControlFieldBookScreen() {
           OutlinedButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_cancel") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = btnPad
@@ -363,6 +370,7 @@ fun ControlFieldBookScreen() {
               )
             },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = hwPrimaryBtnColors(Color(0xFF0284C7)),
             contentPadding = btnPad
           ) { Text("Sync to Rover", maxLines = 1, softWrap = false) }

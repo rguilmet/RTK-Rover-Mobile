@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
 import com.rtkrover.mobile.service.StakeoutKind
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -501,6 +502,7 @@ fun GuidanceScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.toggleAnchorMode() },
             enabled = target.pointB != null,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) {
@@ -514,6 +516,7 @@ fun GuidanceScreen() {
           OutlinedButton(
             onClick = { RoverSessionRepository.reanchorHereNow() },
             enabled = target.pointB != null,
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = btnPad
@@ -526,6 +529,7 @@ fun GuidanceScreen() {
           ) {
             FilledTonalButton(
               onClick = { RoverSessionRepository.swapLineEnds() },
+              shape = RoverButtonShape,
               colors = tonalColors,
               contentPadding = btnPad
             ) {
@@ -536,6 +540,7 @@ fun GuidanceScreen() {
           if (target.kind == StakeoutKind.REMOTE_POINT || target.kind == StakeoutKind.REMOTE_LINE) {
             OutlinedButton(
               onClick = { RoverSessionRepository.clearRemoteGuidance() },
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -578,6 +583,7 @@ fun GuidanceScreen() {
           ) {
             Button(
               onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
                 contentColor = Color.White

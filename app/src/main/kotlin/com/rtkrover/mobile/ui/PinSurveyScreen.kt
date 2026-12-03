@@ -54,6 +54,7 @@ import com.rtkrover.mobile.fieldbook.FieldBookInterop
 import com.rtkrover.mobile.fieldbook.RoverSurveyPresets
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 
 @Composable
@@ -67,6 +68,7 @@ private fun PinDropdownBox(
   Box(modifier = modifier) {
     OutlinedButton(
       onClick = { expanded = true },
+      shape = RoverButtonShape,
       colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF8FAFC)),
       border = BorderStroke(1.dp, Color(0xFF64748B)),
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -327,6 +329,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
                 RoverSessionRepository.startRemoteSurvey(durationS, prefix, wireNote)
               },
               enabled = isConnected && !surveyProg.active,
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = logBtnBg,
                 contentColor = Color.White,
@@ -343,6 +346,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
               FilledTonalButton(
                 onClick = { RoverSessionRepository.abortRemoteSurvey() },
                 enabled = isConnected,
+                shape = RoverButtonShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                   containerColor = Color(0xFFB91C1C),
                   contentColor = Color.White
@@ -361,6 +365,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             OutlinedButton(
               onClick = { RoverSessionRepository.pullSurveyPinsFromRover() },
               enabled = isConnected,
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -369,6 +374,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             OutlinedButton(
               onClick = { exportCsvLauncher.launch("field_book_pins.csv") },
               enabled = pins.isNotEmpty(),
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -377,6 +383,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             OutlinedButton(
               onClick = { exportGeoJsonLauncher.launch("field_book_pins.geojson") },
               enabled = pins.isNotEmpty(),
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -428,6 +435,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
                   }
                   OutlinedButton(
                     onClick = { RoverSessionRepository.deleteFieldBookPin(pin.id) },
+                    shape = RoverButtonShape,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
                     border = BorderStroke(1.dp, Color(0xFF991B1B)),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -462,6 +470,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             OutlinedButton(
               onClick = { RoverSessionRepository.refreshRoverSdWaypointFiles() },
               enabled = isConnected,
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -552,6 +561,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             Button(
               onClick = { RoverSessionRepository.pushDatasetToRoverAndActivate(dataset, dataset.name) },
               enabled = isConnected,
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7), contentColor = Color.White),
               contentPadding = btnPad,
               modifier = Modifier.fillMaxWidth()
@@ -626,6 +636,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             Button(
               onClick = { RoverSessionRepository.addDraftPointFromLiveTip(ptLabel, ptBoundary, ptNote) },
               enabled = telem != null,
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF0E8A4E),
                 contentColor = Color.White,
@@ -649,6 +660,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
                 }
               },
               enabled = draftWp.points.isNotEmpty(),
+              shape = RoverButtonShape,
               colors = tonalColors,
               contentPadding = btnPad
             ) { Text("Save & Map (${draftWp.points.size})", maxLines = 1, softWrap = false) }
@@ -656,6 +668,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             Button(
               onClick = { RoverSessionRepository.pushDraftToRoverSd() },
               enabled = isConnected && draftWp.points.isNotEmpty(),
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF0284C7),
                 contentColor = Color.White,
@@ -668,6 +681,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             OutlinedButton(
               onClick = { RoverSessionRepository.clearDraftWpFile() },
               enabled = draftWp.points.isNotEmpty(),
+              shape = RoverButtonShape,
               colors = outlinedColors,
               border = btnBorder,
               contentPadding = btnPad
@@ -704,6 +718,7 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
                 }
                 OutlinedButton(
                   onClick = { RoverSessionRepository.removeDraftPoint(idx) },
+                  shape = RoverButtonShape,
                   colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
                   border = BorderStroke(1.dp, Color(0xFF991B1B)),
                   contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)

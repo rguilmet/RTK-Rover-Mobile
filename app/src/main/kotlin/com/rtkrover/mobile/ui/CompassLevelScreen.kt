@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fic.ble.sdk.FicConnectionPhase
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -264,6 +265,7 @@ fun CompassLevelScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("tare") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) { Text("TARE LEVEL", maxLines = 1, softWrap = false) }
@@ -271,6 +273,7 @@ fun CompassLevelScreen() {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_start_or_finish") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = btnPad
           ) { Text("CAL MAG", maxLines = 1, softWrap = false) }
@@ -278,6 +281,7 @@ fun CompassLevelScreen() {
           OutlinedButton(
             onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_cancel") },
             enabled = isConnected,
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = btnPad

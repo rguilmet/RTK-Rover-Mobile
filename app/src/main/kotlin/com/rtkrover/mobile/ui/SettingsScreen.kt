@@ -62,6 +62,7 @@ import com.rtkrover.mobile.R
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverCompanionService
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -91,6 +92,7 @@ private fun SettingsDropdownButton(
     OutlinedButton(
       onClick = { expanded = true },
       enabled = enabled,
+      shape = RoverButtonShape,
       colors = ButtonDefaults.outlinedButtonColors(
         contentColor = Color(0xFFF8FAFC),
         disabledContentColor = Color(0xFF94A3B8)
@@ -278,7 +280,10 @@ fun SettingsScreen() {
             color = Color(0xFF4A3200),
             fontWeight = FontWeight.SemiBold
           )
-          Button(onClick = { permLauncher.launch(perms) }) {
+          Button(
+            onClick = { permLauncher.launch(perms) },
+            shape = RoverButtonShape
+          ) {
             Text("Grant Permissions & Connect")
           }
         }
@@ -327,6 +332,7 @@ fun SettingsScreen() {
               RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_DISCONNECT)
             }
           },
+          shape = RoverButtonShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = if (isDisconnected) Color(0xFF0E6E3E) else Color(0xFFB3261E),
             contentColor = Color.White
@@ -382,6 +388,7 @@ fun SettingsScreen() {
               RoverSessionRepository.appendLog("APP", "Launcher does not support pinning; find 'RTK Rover' in App Drawer")
             }
           },
+          shape = RoverButtonShape,
           colors = outlinedColors,
           border = btnBorder,
           contentPadding = btnPad
@@ -390,6 +397,7 @@ fun SettingsScreen() {
         OutlinedButton(
           onClick = { RoverSessionRepository.requestSnapshotAndHealth() },
           enabled = isConnected,
+          shape = RoverButtonShape,
           colors = outlinedColors,
           border = btnBorder,
           contentPadding = btnPad
@@ -460,6 +468,7 @@ fun SettingsScreen() {
             }
             RoverCompanionService.dispatchAction(context, act)
           },
+          shape = RoverButtonShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = if (ntripRunning) Color(0xFFB3261E) else Color(0xFF0284C7),
             contentColor = Color.White
@@ -571,6 +580,7 @@ fun SettingsScreen() {
         Button(
           onClick = { RoverSessionRepository.setRouteRecording(!recActive) },
           enabled = isConnected,
+          shape = RoverButtonShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = if (recActive) Color(0xFFB91C1C) else Color(0xFF0E6E3E),
             contentColor = Color.White,
@@ -583,6 +593,7 @@ fun SettingsScreen() {
         FilledTonalButton(
           onClick = { RoverSessionRepository.requestScreenshot() },
           enabled = isConnected,
+          shape = RoverButtonShape,
           colors = tonalColors,
           contentPadding = btnPad
         ) { Text("Screenshot", maxLines = 1, softWrap = false) }
@@ -652,6 +663,7 @@ fun SettingsScreen() {
             )
           },
           enabled = isConnected,
+          shape = RoverButtonShape,
           colors = ButtonDefaults.buttonColors(
             containerColor = Color(0xFF0284C7),
             contentColor = Color.White,

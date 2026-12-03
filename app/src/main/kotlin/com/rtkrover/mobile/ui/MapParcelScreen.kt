@@ -72,6 +72,7 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.io.File
 import java.util.Locale
 import kotlin.math.PI
@@ -585,6 +586,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               )
               OutlinedButton(
                 onClick = { selectedWp = null },
+                shape = RoverButtonShape,
                 contentPadding = cardBtnPadding
               ) {
                 Text("Close", color = Color.White, maxLines = 1, softWrap = false)
@@ -611,12 +613,14 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   selectedWp = null
                   onOpenGuideTab()
                 },
+                shape = RoverButtonShape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E6E3E)),
                 contentPadding = cardBtnPadding
               ) { Text("Stake Pt (HERE)", maxLines = 1, softWrap = false) }
 
               FilledTonalButton(
                 onClick = { linePointA = wp },
+                shape = RoverButtonShape,
                 contentPadding = cardBtnPadding
               ) {
                 Text(
@@ -634,6 +638,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                     selectedWp = null
                     onOpenGuideTab()
                   },
+                  shape = RoverButtonShape,
                   contentPadding = cardBtnPadding
                 ) {
                   Text(
@@ -679,6 +684,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               )
               OutlinedButton(
                 onClick = { selectedEdge = null },
+                shape = RoverButtonShape,
                 contentPadding = cardBtnPadding
               ) {
                 Text("Close", color = Color.White, maxLines = 1, softWrap = false)
@@ -705,6 +711,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   selectedEdge = null
                   onOpenGuideTab()
                 },
+                shape = RoverButtonShape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E6E3E)),
                 contentPadding = cardBtnPadding
               ) { Text("Stake Line (DEED)", maxLines = 1, softWrap = false) }
@@ -715,6 +722,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   selectedEdge = null
                   onOpenGuideTab()
                 },
+                shape = RoverButtonShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                   containerColor = Color(0xFF1E3A5F),
                   contentColor = Color.White
@@ -822,6 +830,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           FilledTonalButton(
             onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
             enabled = conn.phase == FicConnectionPhase.CONNECTED,
+            shape = RoverButtonShape,
             colors = tonalColors,
             contentPadding = compactPadding
           ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
@@ -834,6 +843,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   RoverSessionRepository.refreshRoverSdWaypointFiles()
                 }
               },
+              shape = RoverButtonShape,
               colors = tonalColors,
               contentPadding = compactPadding
             ) {
@@ -896,6 +906,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
 
           OutlinedButton(
             onClick = { importLauncher.launch(arrayOf("*/*")) },
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = compactPadding
@@ -903,6 +914,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
 
           OutlinedButton(
             onClick = { showExportMenu = !showExportMenu },
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = compactPadding
@@ -918,6 +930,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 zoom = 17.5
               }
             },
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = compactPadding
@@ -925,6 +938,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
 
           OutlinedButton(
             onClick = { RoverSessionRepository.clearBreadcrumbs() },
+            shape = RoverButtonShape,
             colors = outlinedColors,
             border = btnBorder,
             contentPadding = compactPadding
@@ -943,6 +957,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                   pendingExport = fmt
                   exportLauncher.launch(fmt.defaultFilename)
                 },
+                shape = RoverButtonShape,
                 colors = tonalColors,
                 contentPadding = compactPadding
               ) { Text(fmt.name, maxLines = 1, softWrap = false) }

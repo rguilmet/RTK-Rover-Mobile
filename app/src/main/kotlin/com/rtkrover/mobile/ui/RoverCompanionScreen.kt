@@ -55,6 +55,7 @@ import com.rtkrover.mobile.R
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverCompanionService
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -120,7 +121,10 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
               color = Color(0xFF4A3200),
               fontWeight = FontWeight.SemiBold
             )
-            Button(onClick = { permLauncher.launch(perms) }) {
+            Button(
+              onClick = { permLauncher.launch(perms) },
+              shape = RoverButtonShape
+            ) {
               Text("Grant Permissions & Connect")
             }
           }
@@ -170,6 +174,7 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
                   )
                 }
               },
+              shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = if (isDisconnected) Color(0xFF0E6E3E) else Color(0xFFB3261E)
               )
@@ -223,7 +228,8 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
                 } else {
                   RoverSessionRepository.appendLog("APP", "Launcher does not support in-app pinning; find 'RTK Rover' in App Drawer")
                 }
-              }
+              },
+              shape = RoverButtonShape
             ) {
               Text("Add Home Shortcut", color = Color(0xFFF8FAFC), maxLines = 1, softWrap = false)
             }
@@ -372,7 +378,8 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
                   RoverCompanionService.ACTION_START_NTRIP
                 }
                 RoverCompanionService.dispatchAction(context, act)
-              }
+              },
+              shape = RoverButtonShape
             ) {
               Text(if (ntripRunning) "Stop NTRIP" else "Start NTRIP")
             }
@@ -390,15 +397,18 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilledTonalButton(
               onClick = { RoverSessionRepository.setRtcmMode("AUTO") },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("AUTO") }
             FilledTonalButton(
               onClick = { RoverSessionRepository.setRtcmMode("LORA_ONLY") },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("LORA") }
             FilledTonalButton(
               onClick = { RoverSessionRepository.setRtcmMode("NTRIP_ONLY") },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("NTRIP") }
           }
         }
@@ -411,25 +421,30 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
               onClick = { RoverSessionRepository.requestSnapshotAndHealth() },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("Snap + Health") }
             OutlinedButton(
               onClick = { RoverSessionRepository.requestScreenshot() },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("Screenshot") }
           }
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilledTonalButton(
               onClick = { RoverSessionRepository.setControlMode(FicControlMode.STANDALONE) },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("Standalone") }
             FilledTonalButton(
               onClick = { RoverSessionRepository.setControlMode(FicControlMode.COMPANION_MIRROR) },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("Mirror") }
             FilledTonalButton(
               onClick = { RoverSessionRepository.setControlMode(FicControlMode.SLAVE_DIMMED) },
-              enabled = conn.phase == FicConnectionPhase.CONNECTED
+              enabled = conn.phase == FicConnectionPhase.CONNECTED,
+              shape = RoverButtonShape
             ) { Text("Dimmed") }
           }
         }

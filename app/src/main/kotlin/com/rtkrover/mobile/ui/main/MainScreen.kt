@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.NavKey
 import com.rtkrover.mobile.R
 import com.rtkrover.mobile.data.DefaultDataRepository
 import com.rtkrover.mobile.ui.theme.RTKRoverMobileTheme
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 
 @Composable
 fun MainScreen(
@@ -77,6 +78,7 @@ internal fun MainScreen(data: List<String>, modifier: Modifier = Modifier) {
       data.forEach { Greeting(it) }
       Button(
         modifier = Modifier.padding(24.dp, 24.dp),
+        shape = RoverButtonShape,
         onClick = { /* Button clicked */ }
       ) {
         Text("OK")
