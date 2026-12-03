@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.4.0] - 2026-12-03
+### Added & Changed
+- **Auto-Load Rover Waypoint File, Quick Switcher, Field WP Authoring, Dedicated `Pins` Tab & Custom App Icon:**
+  - Automatically downloads and displays the Rover's active `wp_file` on BLE connect / runtime change, and persists pulled/imported datasets under `filesDir/datasets/` so subsequent cold starts open with your active parcel instead of the Boston demo sample.
+  - Added 1-tap **`WP Files`** quick switcher on both `Map` (`SD:` / `PH:`) and the new `Pins -> Build WP & Files` view (listing Rover SD CSVs via FICP `0x30`, switching active file via `0x84`, and uploading phone CSVs via `0x32..0x34`).
+  - Added **Field Waypoint-File Authoring** (`DraftWaypointFile`) to build new parcel/waypoint CSVs directly from live RTK positions (`Boundary Vertex` or `Control Pt`) separately from QC monument pins (`FieldBookStore` / `survey_logged_pins.csv`).
+  - Split Pin Survey & WP File tools into a dedicated **`Pins`** (`PIN`) 5th tab aligned with Rover workflows while keeping **`Ctrl`** (`HW`) focused on radio/RTCM/IMU/pole hardware controls.
+  - Added a custom high-contrast RTK survey crosshair adaptive launcher icon (`RTK Rover` app label) plus an **`Add Home Shortcut`** button on the `Link` tab (`ShortcutManager`).
+
 ## [v0.3.2] - 2026-11-28
 ### Changed
 - **Compact Chrome for Maximum Map/Nav Viewport & Map `REC ON/OFF` Overlay:**

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -83,6 +84,11 @@ data class SurveyProgressState(
   val lastOk: Boolean? = null
 )
 
+data class DraftWaypointFile(
+  val filename: String = "field_parcel.csv",
+  val points: List<SurveyWaypoint> = emptyList()
+)
+
 /**
  * Process-scoped companion repository connecting `FicBleClient`, `NtripClient`,
  * `RoverTelemetry`, Phase 2.7 GIS datasets, Geodesic stakeout, and `StakeoutAudioEngine`.
@@ -101,6 +107,8 @@ object RoverSessionRepository {
     private set
   lateinit var fieldBookStore: FieldBookStore
     private set
+  private lateinit var datasetsDir: File
+  private lateinit var prefs: SharedPreferences
 
   private val bullseyeHysteresis = BullseyeHysteresis()
 
@@ -152,6 +160,16 @@ object RoverSessionRepository {
   private val _surveyProgress = MutableStateFlow(SurveyProgressState())
   val surveyProgress: StateFlow<SurveyProgressState> = _surveyProgress.asStateFlow()
 
+  private val _roverSdWaypointFiles = MutableStateFlow<List<String>>(emptyList())
+  val roverSdWaypointFiles: StateFlow<List<String>> = _roverSdWaypointFiles.asStateFlow()
+
+  private val _localWaypointFiles = MutableStateFlow<List<String>>(emptyList())
+  val localWaypointFiles: StateFlow<List<String>> = _localWaypointFiles.asStateFlow()
+
+  private val _draftWpFile = MutableStateFlow(DraftWaypointFile())
+  val draftWpFile: StateFlow<DraftWaypointFile> = _draftWpFile.asStateFlow()
+
+  @Volatile private var lastAutoPulledRoverFile: String? = null
   @Volatile private var pendingSurveyNote: String = ""
   @Volatile private var lineLogMaxM: Double = 30.0
   @Volatile private var lineAudioFadeM: Double = 10.0
@@ -168,11 +186,33 @@ object RoverSessionRepository {
       tileManager = MapTileManager(appCtx)
       audioEngine = StakeoutAudioEngine(appCtx)
       fieldBookStore = FieldBookStore(appCtx)
+      datasetsDir = File(appCtx.filesDir, "datasets").apply { mkdirs() }
+      prefs = appCtx.getSharedPreferences("rover_companion_prefs", Context.MODE_PRIVATE)
       _surveyedPins.value = fieldBookStore.loadAllDesc()
+      refreshLocalWaypointFiles()
+      prefs.getString("last_dataset_file", null)?.let { lastFile ->
+        val cached = File(datasetsDir, lastFile)
+        if (cached.exists() && cached.isFile) {
+          runCatching {
+            val ds = SurveyFileInterop.parseCsv(cached.readText(Charsets.UTF_8), lastFile, fromRoverSd = false)
+            if (ds.waypoints.isNotEmpty()) {
+              _dataset.value = ds
+              setLocalStakePoint(ds.waypoints.first(), StakeoutKind.REMOTE_POINT)
+            }
+          }
+        }
+      }
       initialized = true
 
       scope.launch {
         bleClient.logs.collect { ev -> appendLog(ev.tag, ev.message) }
+      }
+      scope.launch {
+        bleClient.connectionState.collect { connState ->
+          if (connState.phase == FicConnectionPhase.DISCONNECTED) {
+            lastAutoPulledRoverFile = null
+          }
+        }
       }
       scope.launch {
         bleClient.extFrames.collect { frame ->
@@ -208,8 +248,18 @@ object RoverSessionRepository {
             (s["line_log_max_m"] as? Number)?.toDouble()?.let { lineLogMaxM = maxOf(it, 1.0) }
             (s["line_audio_fade_m"] as? Number)?.toDouble()?.let { lineAudioFadeM = maxOf(it, 1.0) }
           }
-          // Sync CSV target index when Rover broadcasts a runtime waypoint update
+          // Auto-load Rover's active waypoint CSV upon BLE connect or active file change
           val rt = st.runtime
+          val rawWpFile = (rt["wp_file"] as? String)?.trim()?.ifBlank { null }
+          if (bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED && rawWpFile != null) {
+            val normalizedWpFile = "/" + rawWpFile.removePrefix("/")
+            if (normalizedWpFile != lastAutoPulledRoverFile) {
+              lastAutoPulledRoverFile = normalizedWpFile
+              pullActiveCsvFromRover(normalizedWpFile)
+              refreshRoverSdWaypointFiles()
+            }
+          }
+          // Sync CSV target index when Rover broadcasts a runtime waypoint update
           val gMode = rt["guidance_mode"] as? String
           val wpIdx = (rt["wp_idx"] as? Number)?.toInt()
           if (gMode == "csv" && wpIdx != null) {
@@ -261,15 +311,23 @@ object RoverSessionRepository {
 
   fun loadDataset(ds: SurveyDataset) {
     _dataset.value = ds
+    val baseName = sanitizeCsvName(ds.name)
+    runCatching {
+      File(datasetsDir, baseName).writeText(SurveyFileInterop.exportRoverCsv(ds), Charsets.UTF_8)
+      prefs.edit().putString("last_dataset_file", baseName).apply()
+      refreshLocalWaypointFiles()
+    }
     appendLog("GIS", "Loaded ${ds.name} (${ds.waypoints.size} pts)")
     if (ds.waypoints.isNotEmpty() && _activeGuidance.value.activeTarget.kind == StakeoutKind.NONE) {
       setLocalStakePoint(ds.waypoints.first(), if (ds.fromRoverSd) StakeoutKind.CSV_POINT else StakeoutKind.REMOTE_POINT)
     }
   }
 
-  fun pullActiveCsvFromRover() {
+  fun pullActiveCsvFromRover(explicitFile: String? = null) {
     val rt = bleClient.instrumentState.value.runtime
-    val wpFile = (rt["wp_file"] as? String)?.ifBlank { null } ?: "/waypoints.csv"
+    val wpFile = explicitFile?.trim()?.ifBlank { null }
+      ?: (rt["wp_file"] as? String)?.trim()?.ifBlank { null }
+      ?: "/waypoints.csv"
     scope.launch {
       appendLog("GIS", "Downloading $wpFile from Rover SD...")
       bleClient.fileTransferClient.downloadFile("sd", wpFile)
@@ -277,9 +335,17 @@ object RoverSessionRepository {
           val text = bytes.toString(Charsets.UTF_8)
           val ds = SurveyFileInterop.parseCsv(text, wpFile, fromRoverSd = true)
           _dataset.value = ds
+          val baseName = sanitizeCsvName(wpFile)
+          runCatching {
+            File(datasetsDir, baseName).writeText(text, Charsets.UTF_8)
+            prefs.edit().putString("last_dataset_file", baseName).apply()
+            refreshLocalWaypointFiles()
+          }
           val activeIdx = (bleClient.instrumentState.value.runtime["wp_idx"] as? Number)?.toInt() ?: 0
           if (activeIdx in ds.waypoints.indices) {
             setLocalStakePoint(ds.waypoints[activeIdx], StakeoutKind.CSV_POINT)
+          } else if (ds.waypoints.isNotEmpty()) {
+            setLocalStakePoint(ds.waypoints.first(), StakeoutKind.CSV_POINT)
           }
           appendLog("GIS", "Pulled $wpFile (${ds.waypoints.size} pts)")
         }
@@ -287,6 +353,167 @@ object RoverSessionRepository {
           appendLog("GIS", "Pull CSV failed: ${it.message}")
         }
     }
+  }
+
+  private fun sanitizeCsvName(raw: String): String {
+    val stripped = raw.trim().substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+      .ifBlank { "waypoints.csv" }
+    val stem = stripped.substringBeforeLast('.', stripped).ifBlank { "waypoints" }
+    return "$stem.csv"
+  }
+
+  fun refreshLocalWaypointFiles() {
+    if (!::datasetsDir.isInitialized) return
+    val files = datasetsDir.listFiles()
+      ?.filter { it.isFile && SurveyFileInterop.isSelectableWaypointCsv(it.name) }
+      ?.map { it.name }
+      ?.sorted()
+      ?: emptyList()
+    _localWaypointFiles.value = files
+  }
+
+  fun refreshRoverSdWaypointFiles() {
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      val collected = ArrayList<String>()
+      var offset = 0
+      var page = 0
+      while (page < 10) {
+        val res = bleClient.fileTransferClient.listFiles("sd", "/", offset, 16)
+        val p = res.getOrNull() ?: break
+        p.entries.forEach { entry ->
+          if (!entry.isDir && SurveyFileInterop.isSelectableWaypointCsv(entry.name)) {
+            collected += entry.name.removePrefix("/")
+          }
+        }
+        if (!p.hasMore || p.entries.isEmpty()) break
+        offset += p.entries.size
+        page++
+      }
+      _roverSdWaypointFiles.value = collected.distinct().sorted()
+      appendLog("GIS", "Listed ${_roverSdWaypointFiles.value.size} Rover SD waypoint CSVs")
+    }
+  }
+
+  fun switchRoverWaypointFile(filename: String) {
+    val normalized = "/" + filename.trim().removePrefix("/")
+    lastAutoPulledRoverFile = normalized
+    scope.launch {
+      val req = JSONObject().put("clear_remote", true).put("wp_file", normalized)
+      bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SELECT_WAYPOINT, req)
+        .onSuccess {
+          appendLog("GIS", "0x84 switched Rover active file -> $normalized")
+          pullActiveCsvFromRover(normalized)
+        }
+        .onFailure { appendLog("GIS", "Switch file failed: ${it.message}") }
+    }
+  }
+
+  fun loadLocalWaypointFile(filename: String) {
+    val f = File(datasetsDir, filename)
+    if (!f.exists()) return
+    runCatching {
+      val ds = SurveyFileInterop.parseCsv(f.readText(Charsets.UTF_8), filename, fromRoverSd = false)
+      _dataset.value = ds
+      prefs.edit().putString("last_dataset_file", filename).apply()
+      if (ds.waypoints.isNotEmpty()) {
+        setLocalStakePoint(ds.waypoints.first(), StakeoutKind.REMOTE_POINT)
+      }
+      appendLog("GIS", "Loaded local $filename (${ds.waypoints.size} pts)")
+    }.onFailure { appendLog("GIS", "Load local CSV failed: ${it.message}") }
+  }
+
+  fun pushDatasetToRoverAndActivate(ds: SurveyDataset, rawFilename: String) {
+    val cleanName = sanitizeCsvName(rawFilename)
+    val remotePath = "/$cleanName"
+    val csvText = SurveyFileInterop.exportRoverCsv(ds)
+    runCatching {
+      File(datasetsDir, cleanName).writeText(csvText, Charsets.UTF_8)
+      prefs.edit().putString("last_dataset_file", cleanName).apply()
+      refreshLocalWaypointFiles()
+    }
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) {
+      _dataset.value = ds.copy(name = cleanName, fromRoverSd = false)
+      appendLog("GIS", "Saved $cleanName locally (offline)")
+      return
+    }
+    scope.launch {
+      appendLog("GIS", "Uploading $remotePath (${ds.waypoints.size} pts) to Rover SD...")
+      bleClient.fileTransferClient.uploadFile("sd", remotePath, csvText.toByteArray(Charsets.UTF_8))
+        .onSuccess {
+          lastAutoPulledRoverFile = remotePath
+          val selReq = JSONObject().put("clear_remote", true).put("wp_file", remotePath)
+          bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SELECT_WAYPOINT, selReq)
+          _dataset.value = ds.copy(name = remotePath, fromRoverSd = true)
+          if (ds.waypoints.isNotEmpty()) {
+            setLocalStakePoint(ds.waypoints.first(), StakeoutKind.CSV_POINT)
+          }
+          refreshRoverSdWaypointFiles()
+          appendLog("GIS", "Uploaded & activated $remotePath on Rover")
+        }
+        .onFailure { appendLog("GIS", "Upload $remotePath failed: ${it.message}") }
+    }
+  }
+
+  fun setDraftFilename(name: String) {
+    _draftWpFile.value = _draftWpFile.value.copy(filename = name)
+  }
+
+  fun addDraftPointFromLiveTip(label: String, isBoundary: Boolean, note: String): Boolean {
+    val t = _telemetry.value ?: return false
+    if (abs(t.tipLat) < 0.0001 && abs(t.tipLon) < 0.0001) return false
+    val cur = _draftWpFile.value
+    val nextIdx = cur.points.size
+    val maxPoly = cur.points.filter { it.polyOrder > 0 }.maxOfOrNull { it.polyOrder } ?: 0
+    val poly = if (isBoundary) maxPoly + 1 else 0
+    val cleanLbl = label.trim().ifBlank { String.format(java.util.Locale.US, "WP%02d", nextIdx + 1) }
+    val wp = SurveyWaypoint(
+      csvIndex = nextIdx,
+      label = cleanLbl,
+      latitude = t.tipLat,
+      longitude = t.tipLon,
+      elevationM = t.tipHeightM.toFloat(),
+      notes = note.trim(),
+      polyOrder = poly,
+      isBoundary = poly > 0,
+      posFix = t.fixLabel,
+      samples = 1
+    )
+    _draftWpFile.value = cur.copy(points = cur.points + wp)
+    appendLog("GIS", "Draft +${wp.label} (${if (isBoundary) "B#$poly" else "CTRL"})")
+    return true
+  }
+
+  fun removeDraftPoint(index: Int) {
+    val cur = _draftWpFile.value
+    if (index !in cur.points.indices) return
+    val updated = cur.points.filterIndexed { i, _ -> i != index }
+      .mapIndexed { i, wp -> wp.copy(csvIndex = i) }
+    _draftWpFile.value = cur.copy(points = updated)
+  }
+
+  fun clearDraftWpFile() {
+    _draftWpFile.value = DraftWaypointFile(filename = _draftWpFile.value.filename, points = emptyList())
+  }
+
+  fun saveDraftToLocalAndMap(): Boolean {
+    val draft = _draftWpFile.value
+    if (draft.points.isEmpty()) return false
+    val cleanName = sanitizeCsvName(draft.filename)
+    val ds = SurveyDataset(name = cleanName, waypoints = draft.points, fromRoverSd = false)
+    loadDataset(ds)
+    if (ds.waypoints.isNotEmpty()) {
+      setLocalStakePoint(ds.waypoints.first(), StakeoutKind.REMOTE_POINT)
+    }
+    return true
+  }
+
+  fun pushDraftToRoverSd(): Boolean {
+    val draft = _draftWpFile.value
+    if (draft.points.isEmpty()) return false
+    val ds = SurveyDataset(name = draft.filename, waypoints = draft.points, fromRoverSd = true)
+    pushDatasetToRoverAndActivate(ds, draft.filename)
+    return true
   }
 
   fun stakePoint(wp: SurveyWaypoint) {

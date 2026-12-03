@@ -57,6 +57,14 @@ data class SurveyDataset(
  */
 object SurveyFileInterop {
 
+  fun isSelectableWaypointCsv(filename: String): Boolean {
+    val base = filename.trim().substringAfterLast('/').lowercase(Locale.US)
+    if (!base.endsWith(".csv")) return false
+    if (base == "survey_logged_pins.csv") return false
+    if (base.startsWith("route_") || base.startsWith("rover_log")) return false
+    return true
+  }
+
   fun demoSampleDataset(): SurveyDataset {
     val cleanCsv = """
       label,latitude,longitude,elevation,poly_order,notes
@@ -186,7 +194,7 @@ object SurveyFileInterop {
     for (wp in dataset.waypoints) {
       val elevStr = wp.elevationM?.let { String.format(Locale.US, "%.3f", it) } ?: "0.000"
       append(csvEscape(wp.timestamp)).append(',')
-      append("mobile-0.2.0").append(',')
+      append("mobile-0.4.0").append(',')
       append(csvEscape(wp.label)).append(',')
       append(String.format(Locale.US, "%.9f", wp.latitude)).append(',')
       append(String.format(Locale.US, "%.9f", wp.longitude)).append(',')

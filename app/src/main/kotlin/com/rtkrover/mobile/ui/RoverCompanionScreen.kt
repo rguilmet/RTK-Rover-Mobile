@@ -1,7 +1,11 @@
 package com.rtkrover.mobile.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
+import com.rtkrover.mobile.MainActivity
+import com.rtkrover.mobile.R
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverCompanionService
 import com.rtkrover.mobile.service.RoverSessionRepository
@@ -192,6 +198,35 @@ fun RoverCompanionScreen(embedInShell: Boolean = false) {
               checked = keepScreenOn,
               onCheckedChange = { RoverSessionRepository.setKeepScreenOn(it) }
             )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("Home Screen Shortcut", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+              onClick = {
+                val sm = context.getSystemService(ShortcutManager::class.java)
+                if (sm != null && sm.isRequestPinShortcutSupported) {
+                  val launchIntent = Intent(context, MainActivity::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                  }
+                  val pinInfo = ShortcutInfo.Builder(context, "rtk_rover_home")
+                    .setShortLabel("RTK Rover")
+                    .setLongLabel("RTK Rover Mobile")
+                    .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+                    .setIntent(launchIntent)
+                    .build()
+                  sm.requestPinShortcut(pinInfo, null)
+                  RoverSessionRepository.appendLog("APP", "Requested Home Screen shortcut pin")
+                } else {
+                  RoverSessionRepository.appendLog("APP", "Launcher does not support in-app pinning; find 'RTK Rover' in App Drawer")
+                }
+              }
+            ) {
+              Text("Add Home Shortcut", color = Color(0xFFF8FAFC), maxLines = 1, softWrap = false)
+            }
           }
         }
       }

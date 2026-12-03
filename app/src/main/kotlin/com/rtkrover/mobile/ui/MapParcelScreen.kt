@@ -112,6 +112,8 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   val layer by RoverSessionRepository.baseMapLayer.collectAsState()
   val mbTilesName by RoverSessionRepository.mbTilesName.collectAsState()
   val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
+  val roverSdFiles by RoverSessionRepository.roverSdWaypointFiles.collectAsState()
+  val localFiles by RoverSessionRepository.localWaypointFiles.collectAsState()
   val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
 
   var centerLat by remember { mutableDoubleStateOf(42.3601) }
@@ -124,6 +126,7 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
   var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
   var controlsExpanded by remember { mutableStateOf(true) }
   var showExportMenu by remember { mutableStateOf(false) }
+  var showFileSwitcher by remember { mutableStateOf(false) }
   var pendingExport by remember { mutableStateOf<PendingExportFormat?>(null) }
 
   // Follow ground tip when Follow Rover is toggled on
@@ -741,10 +744,14 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          text = "Map Controls (${layer.label})",
+          text = "Map Controls (${layer.label} | ${dataset.name.substringAfterLast('/')})",
           color = Color(0xFFE2E8F0),
           fontWeight = FontWeight.SemiBold,
-          style = MaterialTheme.typography.labelSmall
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.weight(1f)
         )
         Text(
           text = if (controlsExpanded) "[-]" else "[+]",
@@ -817,6 +824,17 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
             contentPadding = compactPadding
           ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
+          FilledTonalButton(
+            onClick = {
+              showFileSwitcher = !showFileSwitcher
+              if (showFileSwitcher && conn.phase == FicConnectionPhase.CONNECTED && roverSdFiles.isEmpty()) {
+                RoverSessionRepository.refreshRoverSdWaypointFiles()
+              }
+            },
+            colors = tonalColors,
+            contentPadding = compactPadding
+          ) { Text("WP Files", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+
           OutlinedButton(
             onClick = { importLauncher.launch(arrayOf("*/*")) },
             colors = outlinedColors,
@@ -869,6 +887,53 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 colors = tonalColors,
                 contentPadding = compactPadding
               ) { Text(fmt.name, maxLines = 1, softWrap = false) }
+            }
+          }
+        }
+
+        if (showFileSwitcher) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            if (conn.phase == FicConnectionPhase.CONNECTED) {
+              roverSdFiles.forEach { fname ->
+                val isActive = dataset.fromRoverSd &&
+                  dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
+                FilterChip(
+                  selected = isActive,
+                  onClick = {
+                    showFileSwitcher = false
+                    RoverSessionRepository.switchRoverWaypointFile(fname)
+                  },
+                  colors = chipColors,
+                  label = { Text("SD:$fname", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
+                )
+              }
+            }
+            localFiles.forEach { fname ->
+              val isActive = !dataset.fromRoverSd &&
+                dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
+              FilterChip(
+                selected = isActive,
+                onClick = {
+                  showFileSwitcher = false
+                  RoverSessionRepository.loadLocalWaypointFile(fname)
+                },
+                colors = chipColors,
+                label = { Text("PH:$fname", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
+              )
+            }
+            if (roverSdFiles.isEmpty() && localFiles.isEmpty()) {
+              Text(
+                text = "No saved CSV files yet - Import or Pull CSV",
+                color = Color(0xFF94A3B8),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(vertical = 4.dp)
+              )
             }
           }
         }

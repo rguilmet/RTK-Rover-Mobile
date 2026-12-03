@@ -59,6 +59,7 @@ fun RoverAppShell() {
     "BLE" to "Link",
     "GIS" to "Map",
     "NAV" to "Guide",
+    "PIN" to "Pins",
     "HW" to "Ctrl"
   )
 
@@ -66,7 +67,8 @@ fun RoverAppShell() {
     0 -> "Link & NTRIP"
     1 -> "Parcel GIS Map"
     2 -> "Unified Stakeout"
-    else -> "Field Book & Ctrl"
+    3 -> "Survey & WP Files"
+    else -> "Hardware Control"
   }
 
   @Suppress("DEPRECATION")
@@ -124,6 +126,7 @@ fun RoverAppShell() {
         0 -> RoverCompanionScreen(embedInShell = true)
         1 -> MapParcelScreen(onOpenGuideTab = { selectedTab = 2 })
         2 -> GuidanceScreen()
+        3 -> PinSurveyScreen(onOpenMapTab = { selectedTab = 1 })
         else -> ControlFieldBookScreen()
       }
     }

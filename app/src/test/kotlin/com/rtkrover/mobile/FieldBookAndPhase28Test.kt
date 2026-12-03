@@ -3,7 +3,11 @@ package com.rtkrover.mobile
 import com.rtkrover.mobile.fieldbook.FieldBookInterop
 import com.rtkrover.mobile.fieldbook.SurveyResultEvent
 import com.rtkrover.mobile.fieldbook.SurveyedPinRecord
+import com.rtkrover.mobile.gis.SurveyDataset
+import com.rtkrover.mobile.gis.SurveyFileInterop
+import com.rtkrover.mobile.gis.SurveyWaypoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,5 +69,26 @@ class FieldBookAndPhase28Test {
     assertTrue(geo.contains("\"FeatureCollection\""))
     assertTrue(geo.contains("\"CORNER_NW\""))
     assertTrue(geo.contains("\"IRON PIN\""))
+  }
+
+  @Test
+  fun selectableWaypointCsvFilterAndDraftAuthoringRoundTripWork() {
+    assertTrue(SurveyFileInterop.isSelectableWaypointCsv("/waypoints.csv"))
+    assertTrue(SurveyFileInterop.isSelectableWaypointCsv("north_lot.csv"))
+    assertFalse(SurveyFileInterop.isSelectableWaypointCsv("/survey_logged_pins.csv"))
+    assertFalse(SurveyFileInterop.isSelectableWaypointCsv("route_20261203.csv"))
+    assertFalse(SurveyFileInterop.isSelectableWaypointCsv("settings.json"))
+
+    val draftPts = listOf(
+      SurveyWaypoint(0, "WP01", 43.10000000, -70.50000000, 15.2f, "Corner 1", polyOrder = 1, isBoundary = true),
+      SurveyWaypoint(1, "WP02", 43.10050000, -70.49950000, 16.0f, "Corner 2", polyOrder = 2, isBoundary = true),
+      SurveyWaypoint(2, "CTRL_OAK", 43.10020000, -70.50020000, 15.5f, "Witness", polyOrder = 0, isBoundary = false)
+    )
+    val csv = SurveyFileInterop.exportRoverCsv(SurveyDataset("field_parcel.csv", draftPts))
+    val parsed = SurveyFileInterop.parseCsv(csv, "field_parcel.csv", fromRoverSd = true)
+    assertEquals(3, parsed.waypoints.size)
+    assertEquals(2, parsed.boundaryVertices.size)
+    assertEquals(0, parsed.waypoints[2].polyOrder)
+    assertEquals("Corner 1", parsed.waypoints[0].notes)
   }
 }

@@ -1,7 +1,5 @@
 package com.rtkrover.mobile.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,13 +21,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -37,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
-import com.rtkrover.mobile.fieldbook.FieldBookInterop
 import com.rtkrover.mobile.service.RoverSessionRepository
 import java.util.Locale
 import kotlin.math.hypot
@@ -109,8 +102,6 @@ fun ControlFieldBookScreen() {
   val conn by RoverSessionRepository.bleClient.connectionState.collectAsState()
   val inst by RoverSessionRepository.bleClient.instrumentState.collectAsState()
   val telem by RoverSessionRepository.telemetry.collectAsState()
-  val pins by RoverSessionRepository.surveyedPins.collectAsState()
-  val surveyProg by RoverSessionRepository.surveyProgress.collectAsState()
 
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
   val btnPad = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -119,10 +110,6 @@ fun ControlFieldBookScreen() {
   val tonalColors = hwTonalBtnColors()
   val outlinedColors = hwOutlinedBtnColors()
   val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
-
-  var durationS by remember { mutableIntStateOf(5) }
-  var prefix by remember { mutableStateOf("P") }
-  var note by remember { mutableStateOf("IRON PIN") }
 
   // Pole geometry fields initialized from Rover's snapshot settings
   var antHStr by remember { mutableStateOf("1.80") }
@@ -140,218 +127,15 @@ fun ControlFieldBookScreen() {
     (s["apply_lever_arm"] as? Boolean)?.let { applyLevArm = it }
   }
 
-  val exportCsvLauncher = rememberLauncherForActivityResult(
-    ActivityResultContracts.CreateDocument("text/csv")
-  ) { uri ->
-    if (uri == null) return@rememberLauncherForActivityResult
-    runCatching {
-      val payload = FieldBookInterop.exportCsv(pins)
-      context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
-      RoverSessionRepository.appendLog("FIELDBOOK", "Exported ${pins.size} pins CSV")
-    }.onFailure { RoverSessionRepository.appendLog("FIELDBOOK", "CSV export error: ${it.message}") }
-  }
-
-  val exportGeoJsonLauncher = rememberLauncherForActivityResult(
-    ActivityResultContracts.CreateDocument("application/geo+json")
-  ) { uri ->
-    if (uri == null) return@rememberLauncherForActivityResult
-    runCatching {
-      val payload = FieldBookInterop.exportGeoJson(pins)
-      context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
-      RoverSessionRepository.appendLog("FIELDBOOK", "Exported ${pins.size} pins GeoJSON")
-    }.onFailure { RoverSessionRepository.appendLog("FIELDBOOK", "GeoJSON export error: ${it.message}") }
-  }
-
   Column(
     modifier = Modifier
       .fillMaxSize()
       .background(Color(0xFF0B1016))
-      .padding(10.dp)
+      .padding(8.dp)
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    // 1. Remote Survey Pin Logger & Crash-Safe SQLite Field Book
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
-      Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text("Field Book & Survey Pin (0x85)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
-          Surface(color = Color(0xFF1E3A8A), shape = MaterialTheme.shapes.small) {
-            Text(
-              text = "${pins.size} PINS",
-              color = Color.White,
-              fontFamily = FontFamily.Monospace,
-              style = MaterialTheme.typography.labelSmall,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-          }
-        }
-
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          listOf(1, 5, 10, 30).forEach { sec ->
-            FilterChip(
-              selected = durationS == sec,
-              onClick = { durationS = sec },
-              colors = chipColors,
-              label = { Text("${sec}s", maxLines = 1, softWrap = false) }
-            )
-          }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
-            value = prefix,
-            onValueChange = { prefix = it.take(8) },
-            label = { Text("Prefix") },
-            colors = fieldColors,
-            singleLine = true,
-            modifier = Modifier.weight(0.35f)
-          )
-          OutlinedTextField(
-            value = note,
-            onValueChange = { note = it.take(40) },
-            label = { Text("Monument Note") },
-            colors = fieldColors,
-            singleLine = true,
-            modifier = Modifier.weight(0.65f)
-          )
-        }
-
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          listOf("IRON PIN", "REBAR", "CORNER", "STONE", "DRILL").forEach { tag ->
-            FilterChip(
-              selected = note == tag,
-              onClick = { note = tag },
-              colors = chipColors,
-              label = { Text(tag, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
-            )
-          }
-        }
-
-        if (surveyProg.active) {
-          LinearProgressIndicator(
-            progress = { surveyProg.pct.coerceIn(0, 100) / 100f },
-            modifier = Modifier.fillMaxWidth()
-          )
-        }
-        Text(
-          text = surveyProg.statusMessage,
-          color = when (surveyProg.lastOk) {
-            true -> Color(0xFF6EE7B7)
-            false -> Color(0xFFFCA5A5)
-            else -> Color(0xFF93C5FD)
-          },
-          fontFamily = FontFamily.Monospace,
-          style = MaterialTheme.typography.labelSmall,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis
-        )
-
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          Button(
-            onClick = { RoverSessionRepository.startRemoteSurvey(durationS, prefix, note) },
-            enabled = isConnected && !surveyProg.active,
-            colors = hwPrimaryBtnColors(Color(0xFF0E8A4E)),
-            contentPadding = btnPad
-          ) { Text("LOG PIN", maxLines = 1, softWrap = false) }
-
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.abortRemoteSurvey() },
-            enabled = isConnected && surveyProg.active,
-            colors = tonalColors,
-            contentPadding = btnPad
-          ) { Text("ABORT", maxLines = 1, softWrap = false) }
-
-          OutlinedButton(
-            onClick = { RoverSessionRepository.pullSurveyPinsFromRover() },
-            enabled = isConnected,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = btnPad
-          ) { Text("Pull SD Pins", maxLines = 1, softWrap = false) }
-
-          OutlinedButton(
-            onClick = { exportCsvLauncher.launch("field_book_pins.csv") },
-            enabled = pins.isNotEmpty(),
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = btnPad
-          ) { Text("CSV", maxLines = 1, softWrap = false) }
-
-          OutlinedButton(
-            onClick = { exportGeoJsonLauncher.launch("field_book_pins.geojson") },
-            enabled = pins.isNotEmpty(),
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = btnPad
-          ) { Text("GeoJSON", maxLines = 1, softWrap = false) }
-        }
-
-        if (pins.isNotEmpty()) {
-          HorizontalDivider(color = Color(0xFF334155))
-          pins.take(12).forEach { pin ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "${pin.label} (${pin.note.ifBlank { pin.origin }})",
-                  color = Color(0xFFF8FAFC),
-                  fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                  text = String.format(
-                    Locale.US,
-                    "%.8f, %.8f | H:%.3fm | sig:%.3fm tilt:%.1f [%s]",
-                    pin.latitude,
-                    pin.longitude,
-                    pin.heightM,
-                    pin.hSigmaM,
-                    pin.maxTiltDeg,
-                    pin.fixLabel
-                  ),
-                  color = Color(0xFFCBD5E1),
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = MaterialTheme.typography.labelSmall
-                )
-              }
-              OutlinedButton(
-                onClick = { RoverSessionRepository.deleteFieldBookPin(pin.id) },
-                colors = hwOutlinedBtnColors(Color(0xFFFCA5A5)),
-                border = BorderStroke(1.dp, Color(0xFF991B1B)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-              ) { Text("Del", maxLines = 1, softWrap = false) }
-            }
-          }
-        }
-      }
-    }
-
-    // 2. Radio, RTCM Arbiter, Route Recording & Display Control
+    // 1. Radio, RTCM Arbiter, Route Recording & Display Control
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Radio, RTCM & Companion Control", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
@@ -436,7 +220,7 @@ fun ControlFieldBookScreen() {
       }
     }
 
-    // 3. Live 2D Bubble Level & Sensor Calibration (0x89)
+    // 2. Live 2D Bubble Level & Sensor Calibration (0x89)
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val t = telem
@@ -475,7 +259,6 @@ fun ControlFieldBookScreen() {
           drawLine(Color(0xFF334155), Offset(c.x - maxR, c.y), Offset(c.x + maxR, c.y), 1.5f)
           drawLine(Color(0xFF334155), Offset(c.x, c.y - maxR), Offset(c.x, c.y + maxR), 1.5f)
 
-          // Full radius = 10 deg
           val scalePxPerDeg = maxR / 10f
           val bx = (c.x + roll * scalePxPerDeg).coerceIn(c.x - maxR, c.x + maxR)
           val by = (c.y - pitch * scalePxPerDeg).coerceIn(c.y - maxR, c.y + maxR)
@@ -511,7 +294,7 @@ fun ControlFieldBookScreen() {
       }
     }
 
-    // 4. Pole Geometry & Guidance Tuning Sync (0x8A)
+    // 3. Pole Geometry & Guidance Tuning Sync (0x8A)
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Pole Geometry & Line Scale (0x8A)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
