@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.9] - 2026-12-03
+### Fixed
+- **Preserve `A:DEED` Across Waypoint Wrap-Around (`RoverCompanionService.kt`):**
+  - Added `resolveDeedAnchorPoint()` so stepping waypoints with `<` / `>` (`stepWaypoint`) preserves `A:DEED` across polygon wrap-around, witness tie points (`polyOrder < 0`), control/reference points (`polyOrder == 0`), and duplicate closing vertices instead of dropping to `A:HERE`.
+
 ## [v0.5.8] - 2026-12-03
 ### Changed
 - **Expanded `Guide` (`NAV`) Canvas, Top-Right Mode Pill & `<` / `>` Waypoint Indexing (`GuidanceScreen.kt`, `RoverCompanionService.kt`):**

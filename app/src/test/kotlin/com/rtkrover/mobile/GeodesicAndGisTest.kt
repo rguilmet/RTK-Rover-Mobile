@@ -1,10 +1,13 @@
 package com.rtkrover.mobile
 
+import com.rtkrover.mobile.gis.SurveyDataset
 import com.rtkrover.mobile.gis.SurveyFileInterop
+import com.rtkrover.mobile.gis.SurveyWaypoint
 import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.service.resolveDeedAnchorPoint
 import com.rtkrover.mobile.service.resolveNextWaypointIndex
 import com.rtkrover.mobile.ui.NavMapCameraStabilizer
 import com.rtkrover.mobile.ui.NavPositionSmoother
@@ -378,5 +381,30 @@ class GeodesicAndGisTest {
     assertEquals(0, resolveNextWaypointIndex(4, 5, +1))
     assertEquals(4, resolveNextWaypointIndex(0, 5, -1))
     assertEquals(3, resolveNextWaypointIndex(4, 5, -1))
+  }
+
+  @Test
+  fun resolveDeedAnchorPointPreservesDeedAcrossWrapTieControlAndClosingDup() {
+    val sample = SurveyFileInterop.demoSampleDataset()
+    val nw = sample.waypoints.first { it.label == "PIN_NW_01" }
+    val sw = sample.waypoints.first { it.label == "PIN_SW_04" }
+    val tie = sample.waypoints.first { it.label == "TIE_OAK" }
+
+    // Boundary wrap-around: PIN_NW_01 -> precedes from PIN_SW_04
+    assertEquals("PIN_SW_04", resolveDeedAnchorPoint(sample, nw)?.label)
+    assertEquals("PIN_SE_03", resolveDeedAnchorPoint(sample, sw)?.label)
+
+    // Witness tie point (polyOrder = -1) anchors from its linked corner PIN_NW_01
+    assertEquals("PIN_NW_01", resolveDeedAnchorPoint(sample, tie)?.label)
+
+    // Control point (polyOrder = 0) falls back cleanly to previous distinct waypoint
+    val ctrl = SurveyWaypoint(csvIndex = 5, label = "CTRL_1", latitude = 42.3609, longitude = -71.0931, polyOrder = 0, isBoundary = false)
+    val withCtrl = SurveyDataset("with_ctrl.csv", sample.waypoints + ctrl)
+    assertEquals("TIE_OAK", resolveDeedAnchorPoint(withCtrl, ctrl)?.label)
+
+    // Duplicate closing vertex at end of polygon is skipped on backward wrap
+    val dupClose = SurveyWaypoint(csvIndex = 4, label = "CLOSE", latitude = nw.latitude, longitude = nw.longitude, polyOrder = 5, isBoundary = true)
+    val closedLoop = SurveyDataset("closed.csv", listOf(nw, sample.waypoints[1], sw, dupClose))
+    assertEquals("PIN_SW_04", resolveDeedAnchorPoint(closedLoop, nw)?.label)
   }
 }

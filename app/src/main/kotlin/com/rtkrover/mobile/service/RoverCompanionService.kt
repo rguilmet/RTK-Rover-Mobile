@@ -64,6 +64,54 @@ internal fun resolveNextWaypointIndex(currentIdx: Int, count: Int, delta: Int): 
   return ((currentIdx + delta) % count + count) % count
 }
 
+private fun isDistinctCoordinate(a: SurveyWaypoint, b: SurveyWaypoint): Boolean =
+  abs(a.latitude - b.latitude) > 1e-8 || abs(a.longitude - b.longitude) > 1e-8
+
+private fun locateWaypointInList(list: List<SurveyWaypoint>, target: SurveyWaypoint): Int {
+  val byIdxAndLabel = list.indexOfFirst { it.csvIndex == target.csvIndex && it.label == target.label }
+  if (byIdxAndLabel >= 0) return byIdxAndLabel
+  val byLabelAndCoord = list.indexOfFirst {
+    it.label == target.label &&
+      abs(it.latitude - target.latitude) < 1e-7 &&
+      abs(it.longitude - target.longitude) < 1e-7
+  }
+  if (byLabelAndCoord >= 0) return byLabelAndCoord
+  return list.indexOfFirst { it.label == target.label }
+}
+
+/**
+ * Resolves the `A: DEED` anchor point preceding [targetB] across closed boundary polygons,
+ * radial witness ties (`tieToPolyOrder > 0`), duplicate closing vertices, and non-boundary
+ * control/reference waypoints so `<` / `>` waypoint stepping preserves `A: DEED` across wrap-around.
+ */
+internal fun resolveDeedAnchorPoint(dataset: SurveyDataset, targetB: SurveyWaypoint): SurveyWaypoint? {
+  val verts = dataset.boundaryVertices
+  if (targetB.isBoundary && targetB.polyOrder > 0 && verts.size >= 2) {
+    val idx = locateWaypointInList(verts, targetB)
+    if (idx >= 0) {
+      for (step in 1 until verts.size) {
+        val cand = verts[(idx - step + verts.size) % verts.size]
+        if (isDistinctCoordinate(cand, targetB)) return cand
+      }
+    }
+  } else if (!targetB.isBoundary && targetB.tieToPolyOrder > 0) {
+    val tieCorner = verts.firstOrNull { it.polyOrder == targetB.tieToPolyOrder }
+    if (tieCorner != null && isDistinctCoordinate(tieCorner, targetB)) {
+      return tieCorner
+    }
+  }
+
+  val wps = dataset.waypoints
+  if (wps.size < 2) return null
+  val idx = locateWaypointInList(wps, targetB)
+  if (idx < 0) return null
+  for (step in 1 until wps.size) {
+    val cand = wps[(idx - step + wps.size) % wps.size]
+    if (isDistinctCoordinate(cand, targetB)) return cand
+  }
+  return null
+}
+
 data class ActiveStakeoutTarget(
   val kind: StakeoutKind = StakeoutKind.NONE,
   val pointA: SurveyWaypoint? = null,
@@ -685,19 +733,8 @@ object RoverSessionRepository {
     }
   }
 
-  private fun findPreviousBoundaryVertex(targetB: SurveyWaypoint): SurveyWaypoint? {
-    val verts = _dataset.value.boundaryVertices
-    if (verts.size < 2) return null
-    val idx = verts.indexOfFirst {
-      it.label == targetB.label &&
-        abs(it.latitude - targetB.latitude) < 1e-7 &&
-        abs(it.longitude - targetB.longitude) < 1e-7
-    }
-    val resolvedIdx = if (idx >= 0) idx else verts.indexOfFirst { it.label == targetB.label }
-    if (resolvedIdx < 0) return null
-    val prevIdx = (resolvedIdx - 1 + verts.size) % verts.size
-    return verts[prevIdx]
-  }
+  private fun findPreviousBoundaryVertex(targetB: SurveyWaypoint): SurveyWaypoint? =
+    resolveDeedAnchorPoint(_dataset.value, targetB)
 
   fun swapLineEnds() {
     val cur = _activeGuidance.value.activeTarget
