@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.14] - 2026-12-03
+### Added & Improved
+- **3-State Cellular NTRIP Control (`Auto NTRIP` / `Start NTRIP` / `Stop NTRIP`) (`RoverCompanionService.kt`, `SettingsScreen.kt`):**
+  - Added persisted `NtripControlMode` (`Auto NTRIP` default, `Start NTRIP`, `Stop NTRIP`) across 3 equal-width buttons in `Setup`.
+  - When set to `Auto NTRIP`, automatically starts forwarding RTCM3 corrections as soon as the BLE FICP handshake receives Rover NTRIP host/mountpoint settings, and stops cleanly when BLE disconnects.
+- **Throttled Foreground Notification Updates (`RoverCompanionService.kt`):**
+  - Throttled background status notification updates to `1 Hz` (except connection title changes) to prevent Android `NotificationManager` rate-limiting log warnings.
+
 ## [v0.5.13] - 2026-12-03
 ### Changed
 - **Unified `ON`/`OFF` Toggle Buttons Across `Setup` (`SettingsScreen.kt`):**

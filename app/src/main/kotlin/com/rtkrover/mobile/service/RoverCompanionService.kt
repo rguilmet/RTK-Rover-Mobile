@@ -36,6 +36,7 @@ import com.rtkrover.mobile.nav.LineStakeoutResult
 import com.rtkrover.mobile.nav.TargetGuidanceResult
 import com.rtkrover.mobile.ntrip.NtripClient
 import com.rtkrover.mobile.ntrip.NtripConfig
+import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.ntrip.NtripStatus
 import com.rtkrover.mobile.rover.RoverProtocol
 import com.rtkrover.mobile.rover.RoverTelemetry
@@ -57,6 +58,36 @@ enum class StakeoutKind {
   REMOTE_POINT,
   REMOTE_LINE
 }
+
+enum class NtripControlMode(val prefValue: String, val label: String) {
+  AUTO("auto", "Auto NTRIP"),
+  START("start", "Start NTRIP"),
+  STOP("stop", "Stop NTRIP");
+
+  companion object {
+    fun fromPref(raw: String?): NtripControlMode =
+      entries.firstOrNull { it.prefValue.equals(raw, ignoreCase = true) } ?: AUTO
+  }
+}
+
+internal fun shouldAutoStartNtrip(
+  mode: NtripControlMode,
+  isBleConnected: Boolean,
+  hasRoverSettings: Boolean,
+  host: String,
+  mountpoint: String,
+  alreadyStartedForSession: Boolean,
+  currentPhase: NtripPhase
+): Boolean =
+  mode == NtripControlMode.AUTO &&
+    isBleConnected &&
+    hasRoverSettings &&
+    host.isNotBlank() &&
+    mountpoint.isNotBlank() &&
+    !alreadyStartedForSession &&
+    currentPhase != NtripPhase.CONNECTING &&
+    currentPhase != NtripPhase.STREAMING &&
+    currentPhase != NtripPhase.RETRY_WAIT
 
 internal fun resolveNextWaypointIndex(currentIdx: Int, count: Int, delta: Int): Int {
   if (count <= 0) return -1
@@ -175,6 +206,9 @@ object RoverSessionRepository {
   private val _ntripConfig = MutableStateFlow(NtripConfig())
   val ntripConfig: StateFlow<NtripConfig> = _ntripConfig.asStateFlow()
 
+  private val _ntripControlMode = MutableStateFlow(NtripControlMode.AUTO)
+  val ntripControlMode: StateFlow<NtripControlMode> = _ntripControlMode.asStateFlow()
+
   private val _wakeLockEnabled = MutableStateFlow(true)
   val wakeLockEnabled: StateFlow<Boolean> = _wakeLockEnabled.asStateFlow()
 
@@ -230,6 +264,8 @@ object RoverSessionRepository {
   @Volatile private var pendingSurveyNote: String = ""
   @Volatile private var lineLogMaxM: Double = 30.0
   @Volatile private var lineAudioFadeM: Double = 10.0
+  @Volatile private var autoNtripTriggeredForSession: Boolean = false
+  @Volatile private var roverSettingsReceivedForSession: Boolean = false
 
   fun ensureInitialized(context: Context) {
     if (initialized) return
@@ -245,6 +281,7 @@ object RoverSessionRepository {
       fieldBookStore = FieldBookStore(appCtx)
       datasetsDir = File(appCtx.filesDir, "datasets").apply { mkdirs() }
       prefs = appCtx.getSharedPreferences("rover_companion_prefs", Context.MODE_PRIVATE)
+      _ntripControlMode.value = NtripControlMode.fromPref(prefs.getString("ntrip_control_mode", null))
       _surveyedPins.value = fieldBookStore.loadAllDesc()
       refreshLocalWaypointFiles()
       prefs.getString("last_dataset_file", null)?.let { lastFile ->
@@ -268,6 +305,13 @@ object RoverSessionRepository {
         bleClient.connectionState.collect { connState ->
           if (connState.phase == FicConnectionPhase.DISCONNECTED) {
             lastAutoPulledRoverFile = null
+            autoNtripTriggeredForSession = false
+            roverSettingsReceivedForSession = false
+            if (_ntripControlMode.value == NtripControlMode.AUTO) {
+              ntripClient.stop()
+            }
+          } else if (connState.phase == FicConnectionPhase.CONNECTED) {
+            maybeAutoStartNtrip()
           }
         }
       }
@@ -304,6 +348,8 @@ object RoverSessionRepository {
             (s["use_imperial_units"] as? Boolean)?.let { _useImperialUnits.value = it }
             (s["line_log_max_m"] as? Number)?.toDouble()?.let { lineLogMaxM = maxOf(it, 1.0) }
             (s["line_audio_fade_m"] as? Number)?.toDouble()?.let { lineAudioFadeM = maxOf(it, 1.0) }
+            roverSettingsReceivedForSession = true
+            maybeAutoStartNtrip()
           }
           // Auto-load Rover's active waypoint CSV upon BLE connect or active file change
           val rt = st.runtime
@@ -336,6 +382,53 @@ object RoverSessionRepository {
 
   fun updateNtripConfig(cfg: NtripConfig) {
     _ntripConfig.value = cfg
+  }
+
+  private fun maybeAutoStartNtrip() {
+    val cfg = _ntripConfig.value
+    val isConnected = bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED
+    if (shouldAutoStartNtrip(
+        mode = _ntripControlMode.value,
+        isBleConnected = isConnected,
+        hasRoverSettings = roverSettingsReceivedForSession,
+        host = cfg.host,
+        mountpoint = cfg.mountpoint,
+        alreadyStartedForSession = autoNtripTriggeredForSession,
+        currentPhase = ntripClient.status.value.phase
+      )
+    ) {
+      autoNtripTriggeredForSession = true
+      appendLog("NTRIP", "Auto-starting NTRIP (${cfg.host}:${cfg.port}/${cfg.mountpoint})")
+      ntripClient.start(cfg)
+    }
+  }
+
+  fun setNtripControlMode(mode: NtripControlMode, context: Context? = null) {
+    _ntripControlMode.value = mode
+    if (::prefs.isInitialized) {
+      prefs.edit().putString("ntrip_control_mode", mode.prefValue).apply()
+    }
+    when (mode) {
+      NtripControlMode.STOP -> {
+        autoNtripTriggeredForSession = false
+        if (context != null) {
+          RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_STOP_NTRIP)
+        } else {
+          ntripClient.stop()
+        }
+      }
+      NtripControlMode.START -> {
+        if (context != null) {
+          RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_START_NTRIP)
+        } else {
+          ntripClient.start(_ntripConfig.value)
+        }
+      }
+      NtripControlMode.AUTO -> {
+        autoNtripTriggeredForSession = false
+        maybeAutoStartNtrip()
+      }
+    }
   }
 
   fun setWakeLockEnabled(enabled: Boolean) {
@@ -1128,6 +1221,8 @@ class RoverCompanionService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private var notifyJob: Job? = null
   private var wakeLock: PowerManager.WakeLock? = null
+  private var lastNotifMs: Long = 0L
+  private var lastNotifTitle: String = ""
 
   override fun onCreate() {
     super.onCreate()
@@ -1202,7 +1297,12 @@ class RoverCompanionService : Service() {
       }
     }
     val nm = getSystemService(NotificationManager::class.java)
-    nm.notify(NOTIF_ID, buildNotification(title, sub))
+    val nowMs = System.currentTimeMillis()
+    if (title != lastNotifTitle || (nowMs - lastNotifMs) >= 1000L) {
+      lastNotifTitle = title
+      lastNotifMs = nowMs
+      nm.notify(NOTIF_ID, buildNotification(title, sub))
+    }
   }
 
   private fun syncWakeLock(enable: Boolean) {

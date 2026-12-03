@@ -7,9 +7,12 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.rover.RoverTelemetry
+import com.rtkrover.mobile.service.NtripControlMode
 import com.rtkrover.mobile.service.resolveDeedAnchorPoint
 import com.rtkrover.mobile.service.resolveNextWaypointIndex
+import com.rtkrover.mobile.service.shouldAutoStartNtrip
 import com.rtkrover.mobile.ui.NavMapCameraStabilizer
 import com.rtkrover.mobile.ui.NavPositionSmoother
 import com.rtkrover.mobile.ui.VerticalLegKind
@@ -452,5 +455,75 @@ class GeodesicAndGisTest {
     assertEquals("HDG COG", dummyTelem(true, 5).headingStatusLabel)
     assertEquals("HDG HLD", dummyTelem(true, 6).headingStatusLabel)
     assertEquals("HDG CMP", dummyTelem(true, 7).headingStatusLabel)
+  }
+
+  @Test
+  fun shouldAutoStartNtripRespectsModeAndSessionSnapshotState() {
+    assertTrue(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.AUTO,
+        isBleConnected = true,
+        hasRoverSettings = true,
+        host = "rtk2go.com",
+        mountpoint = "TEST_MOUNT",
+        alreadyStartedForSession = false,
+        currentPhase = NtripPhase.IDLE
+      )
+    )
+    assertFalse(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.AUTO,
+        isBleConnected = true,
+        hasRoverSettings = false,
+        host = "rtk2go.com",
+        mountpoint = "TEST_MOUNT",
+        alreadyStartedForSession = false,
+        currentPhase = NtripPhase.IDLE
+      )
+    )
+    assertFalse(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.AUTO,
+        isBleConnected = true,
+        hasRoverSettings = true,
+        host = "rtk2go.com",
+        mountpoint = "",
+        alreadyStartedForSession = false,
+        currentPhase = NtripPhase.IDLE
+      )
+    )
+    assertFalse(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.AUTO,
+        isBleConnected = true,
+        hasRoverSettings = true,
+        host = "rtk2go.com",
+        mountpoint = "TEST_MOUNT",
+        alreadyStartedForSession = true,
+        currentPhase = NtripPhase.IDLE
+      )
+    )
+    assertFalse(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.STOP,
+        isBleConnected = true,
+        hasRoverSettings = true,
+        host = "rtk2go.com",
+        mountpoint = "TEST_MOUNT",
+        alreadyStartedForSession = false,
+        currentPhase = NtripPhase.IDLE
+      )
+    )
+    assertFalse(
+      shouldAutoStartNtrip(
+        mode = NtripControlMode.AUTO,
+        isBleConnected = true,
+        hasRoverSettings = true,
+        host = "rtk2go.com",
+        mountpoint = "TEST_MOUNT",
+        alreadyStartedForSession = false,
+        currentPhase = NtripPhase.STREAMING
+      )
+    )
   }
 }
