@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.5.10] - 2026-12-03
+### Changed & Added
+- **Persistent 3-Row Header Polish (`RoverStatusHeader.kt`, `RoverProtocol.kt`):**
+  - Removed the `[-]` / `[+]` header collapse toggle so all 3 status rows stay visible at all times.
+  - Updated Row 1 (Master) to show `MSV:<n>`, sub-unit-aware accuracy (`+/-x.xx in`/`cm` below 1 ft/m, `+/-x.xx ft`/`m` at or above 1 ft/m), live correction state (`LoRa:-XXdB` / `NTRIP` / `NO CORR`), and right-aligned `Rover:<pct>%[+] <V>V` battery badge.
+  - Updated Row 2 (Slave / Heading) so the left badge mirrors the Rover's active heading-source pill (`SLV FIX`, `SLV FLT`, `HDG CMP`, `HDG WALK`, `HDG GYRO`, `HDG COG`, `HDG HLD`, `HDG ---`), renamed `S:` to `SSV:`, formatted `BL:` in the active `IMP`/`SI` unit system (`in`/`ft` or `cm`/`m`), preserved `A:x.xs`, and removed the clipped `L:-...` suffix.
+- **Bidirectional `IMP` / `SI` Units & Rover Logging/Power Controls (`SettingsScreen.kt`, `RoverCompanionService.kt`):**
+  - Promoted `Display & Rover Units` (`IMP (ft / in)` / `SI (m / cm)`) into the main `BLE 5.0 FICP Link & App` card in `Setup`, syncing changes to Rover `use_imperial_units` via FICP `CONFIG_UPDATE`.
+  - Added the `Rover Logging & Power` collapsible card with live Rover-mirrored toggles for `SERIAL`, `NMEA`, `RTCM`, `TELEM`, `IMU`, `TOUCH`, and `AUTO Power-Off` (`OFF` / `5 min` / `15 min` / `30 min`).
+
 ## [v0.5.9] - 2026-12-03
 ### Fixed
 - **Preserve `A:DEED` Across Waypoint Wrap-Around (`RoverCompanionService.kt`):**

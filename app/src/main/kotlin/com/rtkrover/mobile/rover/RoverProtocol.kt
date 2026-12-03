@@ -102,6 +102,21 @@ data class RoverTelemetry(
       else -> "---"
     }
 
+  val headingStatusLabel: String
+    get() {
+      if (!hdgValid) return "HDG ---"
+      return when (hdgSrc) {
+        1 -> "SLV FIX"
+        2 -> "SLV FLT"
+        3 -> "HDG WALK"
+        7 -> "HDG CMP"
+        4 -> "HDG GYRO"
+        5 -> "HDG COG"
+        6 -> "HDG HLD"
+        else -> "HDG ---"
+      }
+    }
+
   val rtcmSourceLabel: String
     get() = when (rtcmActiveSrc) {
       1 -> "LoRa"

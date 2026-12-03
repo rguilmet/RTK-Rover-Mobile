@@ -7,12 +7,16 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.rover.RoverTelemetry
 import com.rtkrover.mobile.service.resolveDeedAnchorPoint
 import com.rtkrover.mobile.service.resolveNextWaypointIndex
 import com.rtkrover.mobile.ui.NavMapCameraStabilizer
 import com.rtkrover.mobile.ui.NavPositionSmoother
 import com.rtkrover.mobile.ui.VerticalLegKind
 import com.rtkrover.mobile.ui.computeNavTrueScaleFrame
+import com.rtkrover.mobile.ui.formatAccuracyHeader
+import com.rtkrover.mobile.ui.formatBaselineHeader
+import com.rtkrover.mobile.ui.formatCorrectionHeader
 import com.rtkrover.mobile.ui.planLineSegmentLabels
 import com.rtkrover.mobile.ui.zoomForMetersPerPixel
 import org.junit.Assert.assertEquals
@@ -406,5 +410,47 @@ class GeodesicAndGisTest {
     val dupClose = SurveyWaypoint(csvIndex = 4, label = "CLOSE", latitude = nw.latitude, longitude = nw.longitude, polyOrder = 5, isBoundary = true)
     val closedLoop = SurveyDataset("closed.csv", listOf(nw, sample.waypoints[1], sw, dupClose))
     assertEquals("PIN_SW_04", resolveDeedAnchorPoint(closedLoop, nw)?.label)
+  }
+
+  @Test
+  fun headerFormattingAndHeadingPillMatchRoverSpec() {
+    // Accuracy sub-unit (< 1 ft -> in, < 1 m -> cm) and primary unit (>= 1 ft / >= 1 m)
+    assertEquals("+/-0.79in", formatAccuracyHeader(0.02, useImperial = true))
+    assertEquals("+/-4.92ft", formatAccuracyHeader(1.50, useImperial = true))
+    assertEquals("+/-2.00cm", formatAccuracyHeader(0.02, useImperial = false))
+    assertEquals("+/-1.50m", formatAccuracyHeader(1.50, useImperial = false))
+
+    // Baseline sub-unit (< 1 ft / < 1 m) & >= 1 unit formatting
+    assertEquals("--", formatBaselineHeader(0.0, useImperial = true))
+    assertEquals("9.8in", formatBaselineHeader(0.25, useImperial = true))
+    assertEquals("1.82ft", formatBaselineHeader(0.555, useImperial = true))
+    assertEquals("55.5cm", formatBaselineHeader(0.555, useImperial = false))
+    assertEquals("4.10ft", formatBaselineHeader(1.25, useImperial = true))
+    assertEquals("1.25m", formatBaselineHeader(1.25, useImperial = false))
+
+    // Correction source label
+    assertEquals("LoRa:-68dB", formatCorrectionHeader(1, -68))
+    assertEquals("LoRa:--dB", formatCorrectionHeader(1, 0))
+    assertEquals("NTRIP", formatCorrectionHeader(2, -90))
+    assertEquals("NO CORR", formatCorrectionHeader(0, 0))
+
+    // Heading status pill mirrors Rover ui_header_nav.c
+    fun dummyTelem(hdgValid: Boolean, hdgSrc: Int) = RoverTelemetry(
+      uptimeMs = 1L, tipLat = 0.0, tipLon = 0.0, baseLat = 0.0, baseLon = 0.0,
+      baseId = 0, tipHeightM = 0.0, baroRelM = 0f, fixType = 4, slaveFixType = 0,
+      hdgSrc = hdgSrc, sv1 = 20, sv2 = 0, trueHdgDeg = 45f, blLenM = 0.55f,
+      blPitchDeg = 0f, beamPitchDeg = 0f, beamRollDeg = 0f, flags = if (hdgValid) 16 else 0,
+      hAccM = 0.01f, vAccM = 0.02f, diffAgeS = 1.0f, rtcmActiveSrc = 1, rtcmMode = 0,
+      airRateKbps = 19.2f, rssiDbm = -50, noiseDbm = -110, vbatMv = 4000, battPct = 80,
+      pwrFlags = 0, activeWpIdx = 0, surveyPct = 0, sdFlags = 1
+    )
+    assertEquals("HDG ---", dummyTelem(false, 7).headingStatusLabel)
+    assertEquals("SLV FIX", dummyTelem(true, 1).headingStatusLabel)
+    assertEquals("SLV FLT", dummyTelem(true, 2).headingStatusLabel)
+    assertEquals("HDG WALK", dummyTelem(true, 3).headingStatusLabel)
+    assertEquals("HDG GYRO", dummyTelem(true, 4).headingStatusLabel)
+    assertEquals("HDG COG", dummyTelem(true, 5).headingStatusLabel)
+    assertEquals("HDG HLD", dummyTelem(true, 6).headingStatusLabel)
+    assertEquals("HDG CMP", dummyTelem(true, 7).headingStatusLabel)
   }
 }

@@ -364,6 +364,22 @@ object RoverSessionRepository {
 
   fun setUseImperialUnits(imperial: Boolean) {
     _useImperialUnits.value = imperial
+    if (bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED) {
+      scope.launch {
+        bleClient.sendConfigUpdate(JSONObject().put("use_imperial_units", imperial), persist = true)
+          .onSuccess { appendLog("CFG", "Units -> ${if (imperial) "IMP" else "SI"} ACK") }
+          .onFailure { appendLog("CFG", "Units sync failed: ${it.message}") }
+      }
+    }
+  }
+
+  fun updateRoverConfigSetting(key: String, value: Any) {
+    if (bleClient.connectionState.value.phase != FicConnectionPhase.CONNECTED) return
+    scope.launch {
+      bleClient.sendConfigUpdate(JSONObject().put(key, value), persist = true)
+        .onSuccess { appendLog("CFG", "$key=$value ACK") }
+        .onFailure { appendLog("CFG", "$key update failed: ${it.message}") }
+    }
   }
 
   fun loadMbTilesFile(file: File, displayName: String) {

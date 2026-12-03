@@ -239,6 +239,7 @@ fun SettingsScreen() {
   var bleExpanded by remember { mutableStateOf(true) }
   var ntripExpanded by remember { mutableStateOf(true) }
   var radioExpanded by remember { mutableStateOf(false) }
+  var loggingExpanded by remember { mutableStateOf(false) }
   var poleExpanded by remember { mutableStateOf(false) }
   var audioExpanded by remember { mutableStateOf(false) }
   var logsExpanded by remember { mutableStateOf(false) }
@@ -368,6 +369,28 @@ fun SettingsScreen() {
           onCheckedChange = { RoverSessionRepository.setKeepScreenOn(it) },
           colors = switchColors
         )
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text("Display & Rover Units", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
+        Button(
+          onClick = { RoverSessionRepository.setUseImperialUnits(!useImperial) },
+          shape = RoverButtonShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (useImperial) Color(0xFFD97706) else Color(0xFF0284C7),
+            contentColor = Color.White
+          ),
+          contentPadding = btnPad
+        ) {
+          Text(
+            text = if (useImperial) "IMP (ft / in)" else "SI (m / cm)",
+            maxLines = 1,
+            softWrap = false
+          )
+        }
       }
       ScrollableActionRow(
         edgeBgColor = Color(0xFF151E29),
@@ -601,6 +624,75 @@ fun SettingsScreen() {
       }
     }
 
+    // 3b. Rover Logging & Auto Power-Off
+    val serialOn = (inst.settings["enable_serial_logging"] as? Boolean) ?: false
+    val nmeaOn = (inst.settings["enable_nmea_logging"] as? Boolean) ?: false
+    val rtcmLogOn = (inst.settings["enable_rtcm_logging"] as? Boolean) ?: false
+    val telemOn = (inst.settings["enable_telemetry_logging"] as? Boolean) ?: false
+    val imuOn = (inst.settings["enable_imu_logging"] as? Boolean) ?: false
+    val touchOn = (inst.settings["enable_touch_logging"] as? Boolean) ?: false
+    val autoOffMin = (inst.settings["auto_shutdown_battery_min"] as? Number)?.toInt() ?: 0
+    val autoOffText = if (autoOffMin == 0) "OFF" else "${autoOffMin}m"
+    CollapsibleSettingsCard(
+      title = "Rover Logging & Power",
+      summary = "SER:${if (serialOn) "ON" else "OFF"} NMEA:${if (nmeaOn) "ON" else "OFF"} RTCM:${if (rtcmLogOn) "ON" else "OFF"} AUTO:$autoOffText",
+      expanded = loggingExpanded,
+      onToggle = { loggingExpanded = !loggingExpanded }
+    ) {
+      @Composable
+      fun RoverLogToggleButton(label: String, key: String, active: Boolean, modifier: Modifier) {
+        Button(
+          onClick = { RoverSessionRepository.updateRoverConfigSetting(key, !active) },
+          enabled = isConnected,
+          shape = RoverButtonShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (active) Color(0xFF107C41) else Color(0xFF1E3A5F),
+            contentColor = Color.White,
+            disabledContainerColor = Color(0xFF243447),
+            disabledContentColor = Color(0xFFCBD5E1)
+          ),
+          contentPadding = btnPad,
+          modifier = modifier
+        ) {
+          Text(
+            text = "$label: ${if (active) "ON" else "OFF"}",
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoverLogToggleButton("SERIAL", "enable_serial_logging", serialOn, Modifier.weight(1f))
+        RoverLogToggleButton("NMEA", "enable_nmea_logging", nmeaOn, Modifier.weight(1f))
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoverLogToggleButton("RTCM", "enable_rtcm_logging", rtcmLogOn, Modifier.weight(1f))
+        RoverLogToggleButton("TELEM", "enable_telemetry_logging", telemOn, Modifier.weight(1f))
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoverLogToggleButton("IMU", "enable_imu_logging", imuOn, Modifier.weight(1f))
+        RoverLogToggleButton("TOUCH", "enable_touch_logging", touchOn, Modifier.weight(1f))
+      }
+      SettingsDropdownButton(
+        label = "AUTO Power-Off",
+        valueText = autoOffText,
+        enabled = isConnected,
+        modifier = Modifier.fillMaxWidth()
+      ) { dismiss ->
+        listOf(0 to "OFF", 5 to "5 min", 15 to "15 min", 30 to "30 min").forEach { (mins, lbl) ->
+          DropdownMenuItem(
+            text = { Text(lbl, color = Color(0xFFF8FAFC)) },
+            onClick = {
+              dismiss()
+              RoverSessionRepository.updateRoverConfigSetting("auto_shutdown_battery_min", mins)
+            }
+          )
+        }
+      }
+    }
+
     // 4. Pole Geometry & Guidance Scale (0x8A)
     CollapsibleSettingsCard(
       title = "Pole Geometry & Line Scale (0x8A)",
@@ -676,42 +768,29 @@ fun SettingsScreen() {
       }
     }
 
-    // 5. Phone Stakeout Audio & Units
+    // 5. Phone Stakeout Audio
     CollapsibleSettingsCard(
-      title = "Phone Stakeout Audio & Units",
-      summary = "Audio:${if (phoneAudio) "ON" else "OFF"} | ${if (useImperial) "ft" else "m"} | TTS:${if (ttsOn) "ON" else "OFF"} | Geiger:${if (geigerOn) "ON" else "OFF"}",
+      title = "Phone Stakeout Audio",
+      summary = "Audio:${if (phoneAudio) "ON" else "OFF"} | TTS:${if (ttsOn) "ON" else "OFF"} | Geiger:${if (geigerOn) "ON" else "OFF"}",
       expanded = audioExpanded,
       onToggle = { audioExpanded = !audioExpanded }
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+      Button(
+        onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
+        shape = RoverButtonShape,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
+          contentColor = Color.White
+        ),
+        contentPadding = btnPad,
+        modifier = Modifier.fillMaxWidth()
       ) {
-        Button(
-          onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
-          shape = RoverButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
-            contentColor = Color.White
-          ),
-          contentPadding = btnPad
-        ) {
-          Text(
-            text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(if (useImperial) "ft" else "m", color = Color.White, fontWeight = FontWeight.Bold)
-          Switch(
-            checked = useImperial,
-            onCheckedChange = { RoverSessionRepository.setUseImperialUnits(it) },
-            colors = switchColors
-          )
-        }
+        Text(
+          text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
