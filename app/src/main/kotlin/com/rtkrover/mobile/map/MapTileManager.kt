@@ -30,8 +30,15 @@ import kotlin.math.tan
 enum class BaseMapLayer(val label: String, val maxNativeZoom: Int) {
   SATELLITE("SAT", 18),
   TOPO_OSM("OSM", 19),
-  OFFLINE_MBTILES("MBTILES", 19),
-  DARK_CAD("CAD", 23)
+  OFFLINE_MBTILES("MBTILE", 19),
+  DARK_CAD("CAD", 23);
+
+  fun nextLayer(): BaseMapLayer = when (this) {
+    DARK_CAD -> SATELLITE
+    SATELLITE -> TOPO_OSM
+    TOPO_OSM -> OFFLINE_MBTILES
+    OFFLINE_MBTILES -> DARK_CAD
+  }
 }
 
 /**

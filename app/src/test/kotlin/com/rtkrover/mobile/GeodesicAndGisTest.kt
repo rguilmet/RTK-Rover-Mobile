@@ -1,6 +1,7 @@
 package com.rtkrover.mobile
 
 import com.rtkrover.mobile.gis.SurveyFileInterop
+import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
@@ -354,5 +355,16 @@ class GeodesicAndGisTest {
       padBotY = padBot
     )
     assertTrue(fNew.pxPerM != fWalk.pxPerM)
+
+    // BaseMapLayer cycles cleanly CAD -> SAT -> OSM -> MBTILE -> CAD
+    val c0 = BaseMapLayer.DARK_CAD
+    assertEquals("CAD", c0.label)
+    val c1 = c0.nextLayer()
+    assertEquals("SAT", c1.label)
+    val c2 = c1.nextLayer()
+    assertEquals("OSM", c2.label)
+    val c3 = c2.nextLayer()
+    assertEquals("MBTILE", c3.label)
+    assertEquals(BaseMapLayer.DARK_CAD, c3.nextLayer())
   }
 }

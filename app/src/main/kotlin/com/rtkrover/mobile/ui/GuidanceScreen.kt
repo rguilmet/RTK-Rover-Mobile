@@ -621,11 +621,10 @@ fun GuidanceScreen() {
   val phoneAudio by RoverSessionRepository.phoneAudioEnabled.collectAsState()
   val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
   val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
-  val baseLayer by RoverSessionRepository.baseMapLayer.collectAsState()
-  val navMapBg by RoverSessionRepository.navMapBgEnabled.collectAsState()
+  val navMapLayer by RoverSessionRepository.navMapLayer.collectAsState()
   val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
 
-  val effectiveMapLayer = if (baseLayer == BaseMapLayer.DARK_CAD) BaseMapLayer.SATELLITE else baseLayer
+  val showNavMap = navMapLayer != BaseMapLayer.DARK_CAD
 
   var audioExpanded by remember { mutableStateOf(false) }
 
@@ -698,9 +697,9 @@ fun GuidanceScreen() {
             val maxR = minOf(size.width, size.height) * 0.44f
             val pxPerM = maxR / 5.0f
 
-            if (navMapBg && target.pointB != null) {
+            if (showNavMap && target.pointB != null) {
               drawOrientedMapBackdrop(
-                layer = effectiveMapLayer,
+                layer = navMapLayer,
                 pivotLat = target.pointB.latitude,
                 pivotLon = target.pointB.longitude,
                 pivotScreen = c,
@@ -852,7 +851,7 @@ fun GuidanceScreen() {
             val dispStationM = if (lineGuide != null && lineGuide.valid) smoothed.stationM else lenM * 0.5
             val dispOffsetM = if (lineGuide != null && lineGuide.valid) smoothed.offsetM else 0.0
             val mapPivotPt = target.pointA ?: target.pointB
-            val useTrueScaleMap = navMapBg && mapPivotPt != null && lineGuide != null && lineGuide.valid
+            val useTrueScaleMap = showNavMap && mapPivotPt != null && lineGuide != null && lineGuide.valid
 
             val lineX: Float
             val yA: Float
@@ -861,7 +860,7 @@ fun GuidanceScreen() {
             val rx: Float
             val ry: Float
             if (useTrueScaleMap) {
-              val camKey = "$targetKey|${size.width.roundToInt()}x${padBotY.roundToInt()}|$navMapBg"
+              val camKey = "$targetKey|${size.width.roundToInt()}x${padBotY.roundToInt()}|$showNavMap"
               val frame = camStabilizer.resolveFrame(
                 cameraKey = camKey,
                 lenM = lenM,
@@ -882,7 +881,7 @@ fun GuidanceScreen() {
               val pivotPt = target.pointA ?: target.pointB!!
               val pivotScreen = if (target.pointA != null) Offset(lineX, yA) else Offset(lineX, yB)
               drawOrientedMapBackdrop(
-                layer = effectiveMapLayer,
+                layer = navMapLayer,
                 pivotLat = pivotPt.latitude,
                 pivotLon = pivotPt.longitude,
                 pivotScreen = pivotScreen,
@@ -1280,9 +1279,19 @@ fun GuidanceScreen() {
           edgeBgColor = Color(0xFF151E29),
           horizontalSpacing = 6.dp
         ) {
-          if (navMapBg) {
+          if (navMapLayer == BaseMapLayer.DARK_CAD) {
+            OutlinedButton(
+              onClick = { RoverSessionRepository.cycleNavMapLayer() },
+              shape = RoverButtonShape,
+              colors = outlinedColors,
+              border = btnBorder,
+              contentPadding = btnPad
+            ) {
+              Text(navMapLayer.label, maxLines = 1, softWrap = false)
+            }
+          } else {
             Button(
-              onClick = { RoverSessionRepository.setNavMapBgEnabled(false) },
+              onClick = { RoverSessionRepository.cycleNavMapLayer() },
               shape = RoverButtonShape,
               colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF0284C7),
@@ -1290,17 +1299,7 @@ fun GuidanceScreen() {
               ),
               contentPadding = btnPad
             ) {
-              Text("BG: ${effectiveMapLayer.label}", maxLines = 1, softWrap = false)
-            }
-          } else {
-            OutlinedButton(
-              onClick = { RoverSessionRepository.setNavMapBgEnabled(true) },
-              shape = RoverButtonShape,
-              colors = outlinedColors,
-              border = btnBorder,
-              contentPadding = btnPad
-            ) {
-              Text("BG: LOG", maxLines = 1, softWrap = false)
+              Text(navMapLayer.label, maxLines = 1, softWrap = false)
             }
           }
 

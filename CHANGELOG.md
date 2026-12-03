@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.5] - 2026-12-03
+### Changed
+- **Unified `CAD` / `SAT` / `OSM` / `MBTILE` Layer Toggle Across `Map` & `Guide` (`MapParcelScreen.kt`, `GuidanceScreen.kt`):**
+  - Replaced `BG: LOG` / `BG: <LAYER>` on `Guide` (`NAV`) and the separate `FilterChip` layer row + redundant `Pull CSV` button on `Map` (`GIS`) with an identical 1-tap cycling button (`CAD` -> `SAT` -> `OSM` -> `MBTILE` -> `CAD`) powered by `BaseMapLayer.nextLayer()`.
+  - Moved `Pull Active Rover CSV` into the `Map` waypoint file dropdown menu and dropped the `"WP: "` prefix from the file switcher button.
+
 ## [v0.5.4] - 2026-12-03
 ### Added & Changed
 - **NAV Anti-Jitter Filtering & Map Camera Lock (`GuidanceScreen.kt`):**

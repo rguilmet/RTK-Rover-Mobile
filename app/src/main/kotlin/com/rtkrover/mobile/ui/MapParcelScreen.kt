@@ -25,8 +25,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -767,12 +765,6 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
 
       if (controlsExpanded) {
         val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-        val chipColors = FilterChipDefaults.filterChipColors(
-          containerColor = Color(0xFF1E293B),
-          labelColor = Color(0xFFF8FAFC),
-          selectedContainerColor = Color(0xFF0284C7),
-          selectedLabelColor = Color.White
-        )
         val outlinedColors = ButtonDefaults.outlinedButtonColors(
           contentColor = Color(0xFFF8FAFC),
           disabledContentColor = Color(0xFF94A3B8)
@@ -789,40 +781,25 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           edgeBgColor = Color(0xFF111827),
           horizontalSpacing = 6.dp
         ) {
-          for (l in BaseMapLayer.entries) {
-            val lbl = when {
-              l == BaseMapLayer.OFFLINE_MBTILES && mbTilesName != null -> "MBT"
-              l == BaseMapLayer.OFFLINE_MBTILES -> "MBTILES"
-              else -> l.label
-            }
-            FilterChip(
-              selected = layer == l,
-              onClick = { RoverSessionRepository.setBaseMapLayer(l) },
-              colors = chipColors,
-              label = {
-                Text(
-                  text = lbl,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = MaterialTheme.typography.labelSmall
-                )
-              }
-            )
+          if (layer == BaseMapLayer.DARK_CAD) {
+            OutlinedButton(
+              onClick = { RoverSessionRepository.cycleBaseMapLayer() },
+              shape = RoverButtonShape,
+              colors = outlinedColors,
+              border = btnBorder,
+              contentPadding = compactPadding
+            ) { Text(layer.label, maxLines = 1, softWrap = false) }
+          } else {
+            Button(
+              onClick = { RoverSessionRepository.cycleBaseMapLayer() },
+              shape = RoverButtonShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF0284C7),
+                contentColor = Color.White
+              ),
+              contentPadding = compactPadding
+            ) { Text(layer.label, maxLines = 1, softWrap = false) }
           }
-        }
-
-        ScrollableActionRow(
-          edgeBgColor = Color(0xFF111827),
-          horizontalSpacing = 6.dp
-        ) {
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
-            enabled = conn.phase == FicConnectionPhase.CONNECTED,
-            shape = RoverButtonShape,
-            colors = tonalColors,
-            contentPadding = compactPadding
-          ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
           Box {
             FilledTonalButton(
@@ -836,8 +813,8 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               colors = tonalColors,
               contentPadding = compactPadding
             ) {
-              val curShort = dataset.name.substringAfterLast('/').take(14)
-              Text("WP: $curShort v", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              val curShort = dataset.name.substringAfterLast('/').take(18)
+              Text("$curShort v", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(
               expanded = showFileSwitcher,
@@ -848,6 +825,13 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 DropdownMenuItem(
                   text = { Text("Refresh SD File List", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
                   onClick = { RoverSessionRepository.refreshRoverSdWaypointFiles() }
+                )
+                DropdownMenuItem(
+                  text = { Text("Pull Active Rover CSV", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) },
+                  onClick = {
+                    showFileSwitcher = false
+                    RoverSessionRepository.pullActiveCsvFromRover()
+                  }
                 )
                 roverSdFiles.forEach { fname ->
                   val isActive = dataset.fromRoverSd &&
