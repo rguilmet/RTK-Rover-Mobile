@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.5.2] - 2026-12-03
+### Changed
+- **NAV (`Guide`) Screen Visual & Segment-Label Upgrades (`GuidanceScreen.kt`):**
+  - Enlarged `A`, `B`, and `R` marker dots and labels with density-scaled (`dp`/`sp`) sizing across both Line-Up and Bullseye views.
+  - Added top/bottom canvas whitespace (`padTopY`/`padBotY` margins) so markers never hug edges or collide with tick labels.
+  - Brightened logarithmic vertical ticks, outer rails, horizontal grid lines, and Bullseye rings (`#475569`/`#263447`) for clear field readability.
+  - Added smooth infinite `basicMarquee` scrolling to the `A: <pin> -> B: <pin>` header when pin names exceed viewport width.
+  - Upgraded the bottom canvas `Brg` / `Hdg` readout font size and weight to `bodyMedium` (`FontWeight.Medium`).
+  - Added collision-safe framed segment distance labels (`drawFramedSegmentLabel` + `planLineSegmentLabels`) for XTE (`R->Foot`), diagonal (`R->B`), vertical leg (`Foot->B`, `Foot->A` underrun, or `B->Foot` overrun), and total deed chord (`A<->B`) without duplicating values or overlapping labels/markers.
+  - Split `Sta:` / `Rem:` and `XTE:` onto two static monospace rows so metrics are never clipped off-screen.
+
 ## [v0.5.1] - 2026-12-03
 ### Changed
 - **Unified Button Corner Geometry (`RoverButtonShape`):**

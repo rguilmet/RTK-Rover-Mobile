@@ -4,6 +4,8 @@ import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.ui.VerticalLegKind
+import com.rtkrover.mobile.ui.planLineSegmentLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,5 +119,68 @@ class GeodesicAndGisTest {
     assertEquals("RTK FIX", tel.fixLabel)
     assertEquals("SLV FLT", tel.slaveFixLabel)
     assertEquals("DUAL", tel.hdgSrcTag)
+  }
+
+  @Test
+  fun lineSegmentLabelPlanHandlesThreeCasesWithoutDuplicates() {
+    val minSeg = 48f
+    val minDiag = 72f
+    val nearLine = 32f
+
+    // 1. Between A & B, off-line: show XTE, R->B diag, Foot->B vertical, and total A<->B
+    val case1 = planLineSegmentLabels(
+      lenM = 100.0, stationM = 40.0, remainingM = 60.0, offsetM = 4.0,
+      xtePx = 90f, diagLenPx = 150f, footToBPx = 120f, footToAPx = 80f, aToBPx = 200f,
+      minSegPx = minSeg, minDiagPx = minDiag, nearLinePx = nearLine
+    )
+    assertTrue(case1.showXte)
+    assertTrue(case1.showDiagRB)
+    assertEquals(VerticalLegKind.FOOT_TO_B, case1.verticalLegKind)
+    assertEquals(60.0, case1.verticalLegDistM, 1e-6)
+    assertTrue(case1.showTotalAB)
+
+    // 1b. Between A & B, Foot ~= A: suppress duplicate Foot->B, keep A<->B
+    val footNearA = planLineSegmentLabels(
+      lenM = 100.0, stationM = 1.0, remainingM = 99.0, offsetM = 5.0,
+      xtePx = 90f, diagLenPx = 220f, footToBPx = 198f, footToAPx = 2f, aToBPx = 200f,
+      minSegPx = minSeg, minDiagPx = minDiag, nearLinePx = nearLine
+    )
+    assertEquals(VerticalLegKind.NONE, footNearA.verticalLegKind)
+    assertTrue(footNearA.showTotalAB)
+
+    // 1c. Between A & B, R on-line: suppress XTE & diagonal R->B (avoid duplicating Foot->B)
+    val rOnLine = planLineSegmentLabels(
+      lenM = 100.0, stationM = 40.0, remainingM = 60.0, offsetM = 0.03,
+      xtePx = 2f, diagLenPx = 120f, footToBPx = 120f, footToAPx = 80f, aToBPx = 200f,
+      minSegPx = minSeg, minDiagPx = minDiag, nearLinePx = nearLine
+    )
+    assertFalse(rOnLine.showXte)
+    assertFalse(rOnLine.showDiagRB)
+    assertEquals(VerticalLegKind.FOOT_TO_B, rOnLine.verticalLegKind)
+    assertTrue(rOnLine.showTotalAB)
+
+    // 2. Behind A (stationM < 0): vertical leg is dashed Foot->A underrun
+    val case2 = planLineSegmentLabels(
+      lenM = 100.0, stationM = -25.0, remainingM = 125.0, offsetM = -6.0,
+      xtePx = 95f, diagLenPx = 240f, footToBPx = 220f, footToAPx = 60f, aToBPx = 160f,
+      minSegPx = minSeg, minDiagPx = minDiag, nearLinePx = nearLine
+    )
+    assertTrue(case2.showXte)
+    assertTrue(case2.showDiagRB)
+    assertEquals(VerticalLegKind.FOOT_TO_A_UNDERRUN, case2.verticalLegKind)
+    assertEquals(25.0, case2.verticalLegDistM, 1e-6)
+    assertTrue(case2.showTotalAB)
+
+    // 3. Past B (stationM > lenM): vertical leg is dashed B->Foot overrun
+    val case3 = planLineSegmentLabels(
+      lenM = 100.0, stationM = 130.0, remainingM = -30.0, offsetM = 5.0,
+      xtePx = 85f, diagLenPx = 110f, footToBPx = 65f, footToAPx = 225f, aToBPx = 160f,
+      minSegPx = minSeg, minDiagPx = minDiag, nearLinePx = nearLine
+    )
+    assertTrue(case3.showXte)
+    assertTrue(case3.showDiagRB)
+    assertEquals(VerticalLegKind.B_TO_FOOT_OVERRUN, case3.verticalLegKind)
+    assertEquals(30.0, case3.verticalLegDistM, 1e-6)
+    assertTrue(case3.showTotalAB)
   }
 }

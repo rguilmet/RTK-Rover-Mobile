@@ -3,6 +3,7 @@ package com.rtkrover.mobile.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
 import com.rtkrover.mobile.service.StakeoutKind
@@ -53,7 +58,142 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
+
+internal enum class VerticalLegKind {
+  NONE,
+  FOOT_TO_B,
+  FOOT_TO_A_UNDERRUN,
+  B_TO_FOOT_OVERRUN
+}
+
+internal data class SegmentLabelPlan(
+  val showXte: Boolean,
+  val showDiagRB: Boolean,
+  val verticalLegKind: VerticalLegKind,
+  val verticalLegDistM: Double,
+  val showTotalAB: Boolean
+)
+
+internal fun planLineSegmentLabels(
+  lenM: Double,
+  stationM: Double,
+  remainingM: Double,
+  offsetM: Double,
+  xtePx: Float,
+  diagLenPx: Float,
+  footToBPx: Float,
+  footToAPx: Float,
+  aToBPx: Float,
+  minSegPx: Float,
+  minDiagPx: Float,
+  nearLinePx: Float
+): SegmentLabelPlan {
+  val showXte = xtePx >= minSegPx && abs(offsetM) >= 0.01
+  val rNearLine = xtePx < nearLinePx || abs(offsetM) < 0.15
+  val rNearBHoriz = footToBPx < nearLinePx
+  val showDiagRB = diagLenPx >= minDiagPx && !rNearLine && !rNearBHoriz
+
+  val showTotalAB = aToBPx >= minSegPx && lenM >= 0.01
+  val verticalLegKind: VerticalLegKind
+  val verticalLegDistM: Double
+  when {
+    stationM < 0.0 -> {
+      verticalLegKind = if (footToAPx >= minSegPx && abs(stationM) >= 0.01) {
+        VerticalLegKind.FOOT_TO_A_UNDERRUN
+      } else {
+        VerticalLegKind.NONE
+      }
+      verticalLegDistM = abs(stationM)
+    }
+    stationM > lenM -> {
+      verticalLegKind = if (footToBPx >= minSegPx && abs(remainingM) >= 0.01) {
+        VerticalLegKind.B_TO_FOOT_OVERRUN
+      } else {
+        VerticalLegKind.NONE
+      }
+      verticalLegDistM = abs(remainingM)
+    }
+    else -> {
+      val footNearA = abs(stationM) < maxOf(0.05, lenM * 0.03)
+      if (footNearA) {
+        verticalLegKind = VerticalLegKind.NONE
+        verticalLegDistM = 0.0
+      } else {
+        verticalLegKind = if (footToBPx >= minSegPx && abs(remainingM) >= 0.01) {
+          VerticalLegKind.FOOT_TO_B
+        } else {
+          VerticalLegKind.NONE
+        }
+        verticalLegDistM = abs(remainingM)
+      }
+    }
+  }
+
+  return SegmentLabelPlan(
+    showXte = showXte,
+    showDiagRB = showDiagRB,
+    verticalLegKind = verticalLegKind,
+    verticalLegDistM = verticalLegDistM,
+    showTotalAB = showTotalAB
+  )
+}
+
+private fun DrawScope.drawFramedSegmentLabel(
+  text: String,
+  candidates: List<Offset>,
+  textColor: Int,
+  paint: android.graphics.Paint,
+  placedRects: MutableList<Rect>,
+  boundsMinY: Float,
+  boundsMaxY: Float
+): Boolean {
+  val tw = paint.measureText(text)
+  val fm = paint.fontMetrics
+  val th = fm.descent - fm.ascent
+  val padX = 4.dp.toPx()
+  val padY = 2.dp.toPx()
+  val boxW = tw + padX * 2f
+  val boxH = th + padY * 2f
+  val marginX = 4.dp.toPx()
+  val gap = 2.dp.toPx()
+  val halfW = boxW * 0.5f
+  val halfH = boxH * 0.5f
+
+  for (cand in candidates) {
+    val minCx = marginX + halfW
+    val maxCx = (size.width - marginX - halfW).coerceAtLeast(minCx)
+    val minCy = boundsMinY + halfH
+    val maxCy = (boundsMaxY - halfH).coerceAtLeast(minCy)
+    val cx = cand.x.coerceIn(minCx, maxCx)
+    val cy = cand.y.coerceIn(minCy, maxCy)
+    val rect = Rect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    val testRect = Rect(rect.left - gap, rect.top - gap, rect.right + gap, rect.bottom + gap)
+    if (placedRects.none { it.overlaps(testRect) }) {
+      val cr = 4.dp.toPx()
+      drawRoundRect(
+        color = Color(0xDD0B1016),
+        topLeft = Offset(rect.left, rect.top),
+        size = Size(boxW, boxH),
+        cornerRadius = CornerRadius(cr, cr)
+      )
+      drawRoundRect(
+        color = Color(0xFF334155),
+        topLeft = Offset(rect.left, rect.top),
+        size = Size(boxW, boxH),
+        cornerRadius = CornerRadius(cr, cr),
+        style = Stroke(width = 1.dp.toPx())
+      )
+      paint.color = textColor
+      val baseline = cy - (fm.ascent + fm.descent) * 0.5f
+      drawContext.canvas.nativeCanvas.drawText(text, cx, baseline, paint)
+      placedRects.add(rect)
+      return true
+    }
+  }
+  return false
+}
 
 private fun normalizeSignedDeg(deg: Double): Double {
   var d = ((deg % 360.0) + 360.0) % 360.0
@@ -76,14 +216,14 @@ private fun DrawScope.drawBarbedArrow(
   angleRadCwFromUp: Double,
   lengthPx: Float,
   color: Color,
-  strokeWidth: Float = 5f
+  strokeWidth: Float = 5f,
+  headLen: Float = 18f
 ) {
   val ux = sin(angleRadCwFromUp).toFloat()
   val uy = -cos(angleRadCwFromUp).toFloat()
   val tip = Offset(start.x + ux * lengthPx, start.y + uy * lengthPx)
   drawLine(color = color, start = start, end = tip, strokeWidth = strokeWidth)
 
-  val headLen = 14f
   val wingAngle = 0.52 // ~30 deg
   val backAngleL = angleRadCwFromUp + PI - wingAngle
   val backAngleR = angleRadCwFromUp + PI + wingAngle
@@ -159,25 +299,33 @@ fun GuidanceScreen() {
           Canvas(
             modifier = Modifier
               .fillMaxWidth()
-              .height(285.dp)
+              .height(300.dp)
           ) {
             val c = Offset(size.width * 0.5f, size.height * 0.5f)
             val maxR = minOf(size.width, size.height) * 0.44f
             val rings = listOf(5.0f, 1.0f, 0.2f, 0.05f)
             val ringLabels = if (useImperial) listOf("16ft", "3ft", "0.7ft", "2in") else listOf("5m", "1m", "20cm", "5cm")
-            val colors = listOf(Color(0xFF334155), Color(0xFF475569), Color(0xFF0EA5E9), Color(0xFF00FF7F))
+            val colors = listOf(Color(0xFF475569), Color(0xFF64748B), Color(0xFF0EA5E9), Color(0xFF00FF7F))
             val tickPaint = android.graphics.Paint().apply {
-              color = android.graphics.Color.LTGRAY
-              textSize = 24f
+              color = 0xFFCBD5E1.toInt()
+              textSize = 11.sp.toPx()
               isAntiAlias = true
             }
+            val markerPaint = android.graphics.Paint().apply {
+              color = android.graphics.Color.WHITE
+              textSize = 15.sp.toPx()
+              isFakeBoldText = true
+              isAntiAlias = true
+              setShadowLayer(4f, 1f, 1f, android.graphics.Color.BLACK)
+            }
+            val gridStroke = 1.25.dp.toPx()
             rings.forEachIndexed { i, ringM ->
               val rPx = maxR * (ringM / 5.0f).coerceAtLeast(0.10f)
-              drawCircle(colors[i], radius = rPx, center = c, style = Stroke(width = 2.5f))
-              drawContext.canvas.nativeCanvas.drawText(ringLabels[i], c.x + 6f, c.y - rPx + 20f, tickPaint)
+              drawCircle(colors[i], radius = rPx, center = c, style = Stroke(width = gridStroke))
+              drawContext.canvas.nativeCanvas.drawText(ringLabels[i], c.x + 4.dp.toPx(), c.y - rPx + 12.dp.toPx(), tickPaint)
             }
-            drawLine(Color(0xFF1E293B), Offset(c.x - maxR, c.y), Offset(c.x + maxR, c.y), 2f)
-            drawLine(Color(0xFF1E293B), Offset(c.x, c.y - maxR), Offset(c.x, c.y + maxR), 2f)
+            drawLine(Color(0xFF3B4C63), Offset(c.x - maxR, c.y), Offset(c.x + maxR, c.y), gridStroke)
+            drawLine(Color(0xFF3B4C63), Offset(c.x, c.y - maxR), Offset(c.x, c.y + maxR), gridStroke)
 
             val pxPerM = maxR / 5.0f
             // Deed incoming A -> B chord in Bullseye view
@@ -190,11 +338,12 @@ fun GuidanceScreen() {
                 color = Color(0xFF00E5FF),
                 start = Offset(ax, ay),
                 end = c,
-                strokeWidth = 3f,
+                strokeWidth = 2.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
               )
-              drawCircle(Color(0xFF00E5FF), radius = 7f, center = Offset(ax, ay))
-              drawContext.canvas.nativeCanvas.drawText("A", ax + 10f, ay, tickPaint)
+              drawCircle(Color.Black, radius = 7.5.dp.toPx(), center = Offset(ax, ay))
+              drawCircle(Color(0xFF00E5FF), radius = 5.5.dp.toPx(), center = Offset(ax, ay))
+              drawContext.canvas.nativeCanvas.drawText("A", ax + 9.dp.toPx(), ay + 4.dp.toPx(), markerPaint)
             }
 
             // Plot rover R relative to target B at center (north-up)
@@ -202,7 +351,7 @@ fun GuidanceScreen() {
             val dN = -tgtGuide.dNorthM
             val rx = (c.x + dE * pxPerM).coerceIn(c.x - maxR, c.x + maxR)
             val ry = (c.y - dN * pxPerM).coerceIn(c.y - maxR, c.y + maxR)
-            drawLine(Color(0xFF00E5FF), Offset(rx, ry), c, strokeWidth = 3f)
+            drawLine(Color(0xFF00E5FF), Offset(rx, ry), c, strokeWidth = 2.dp.toPx())
 
             // Barbed heading arrow aligned to true north
             val hdgDeg = telem?.trueHdgDeg ?: 0f
@@ -211,21 +360,18 @@ fun GuidanceScreen() {
             drawBarbedArrow(
               start = Offset(rx, ry),
               angleRadCwFromUp = hdgDeg * PI / 180.0,
-              lengthPx = 42f,
+              lengthPx = 24.dp.toPx(),
               color = arrowColor,
-              strokeWidth = 4.5f
+              strokeWidth = 2.5.dp.toPx(),
+              headLen = 8.dp.toPx()
             )
 
-            drawCircle(Color(0xFFFFEA00), radius = 11f, center = Offset(rx, ry))
-            drawCircle(Color(0xFF00FF7F), radius = 8f, center = c)
-            val markerPaint = android.graphics.Paint().apply {
-              color = android.graphics.Color.WHITE
-              textSize = 28f
-              isFakeBoldText = true
-              isAntiAlias = true
-            }
-            drawContext.canvas.nativeCanvas.drawText("B", c.x + 12f, c.y - 8f, markerPaint)
-            drawContext.canvas.nativeCanvas.drawText("R", rx + 14f, ry + 18f, markerPaint)
+            drawCircle(Color.Black, radius = 8.5.dp.toPx(), center = c)
+            drawCircle(Color(0xFF00FF7F), radius = 6.5.dp.toPx(), center = c)
+            drawCircle(Color.Black, radius = 10.dp.toPx(), center = Offset(rx, ry))
+            drawCircle(Color(0xFFFFEA00), radius = 7.5.dp.toPx(), center = Offset(rx, ry))
+            drawContext.canvas.nativeCanvas.drawText("B", c.x + 10.dp.toPx(), c.y - 6.dp.toPx(), markerPaint)
+            drawContext.canvas.nativeCanvas.drawText("R", rx + 11.dp.toPx(), ry + 12.dp.toPx(), markerPaint)
           }
           Text(
             text = String.format(
@@ -240,7 +386,8 @@ fun GuidanceScreen() {
             ),
             color = Color.White,
             fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -260,46 +407,62 @@ fun GuidanceScreen() {
           Canvas(
             modifier = Modifier
               .fillMaxWidth()
-              .height(295.dp)
+              .height(320.dp)
           ) {
             val midX = size.width * 0.5f
-            val padTopY = 34f
-            val padBotY = size.height - 34f
+            val padTopY = 34.dp.toPx()
+            val padBotY = size.height - 42.dp.toPx()
             val usableH = (padBotY - padTopY).coerceAtLeast(10f)
             val maxHalfW = (size.width * 0.44f).coerceAtLeast(10f)
             val dMax = maxOf(guidance.lineLogMaxM, 2.0)
 
             val tickPaint = android.graphics.Paint().apply {
-              color = android.graphics.Color.LTGRAY
-              textSize = 23f
+              color = 0xFFCBD5E1.toInt()
+              textSize = 11.sp.toPx()
+              textAlign = android.graphics.Paint.Align.CENTER
               isAntiAlias = true
             }
             val labelPaint = android.graphics.Paint().apply {
               color = android.graphics.Color.WHITE
-              textSize = 27f
+              textSize = 14.5.sp.toPx()
               isFakeBoldText = true
               isAntiAlias = true
               setShadowLayer(4f, 1f, 1f, android.graphics.Color.BLACK)
             }
+            val segPaint = android.graphics.Paint().apply {
+              color = android.graphics.Color.WHITE
+              textSize = 11.5.sp.toPx()
+              isFakeBoldText = true
+              textAlign = android.graphics.Paint.Align.CENTER
+              isAntiAlias = true
+            }
 
-            // 1. Symmetric logarithmic reference grid ticks (matching Rover Tile 0 calc_log_x_px)
+            // 1. Visible background grid + symmetric logarithmic reference ticks (matching Rover Tile 0)
+            val horizGridStroke = 1.dp.toPx()
+            for (fracY in listOf(0.25f, 0.50f, 0.75f)) {
+              val gy = padTopY + usableH * fracY
+              drawLine(Color(0xFF263447), Offset(midX - maxHalfW, gy), Offset(midX + maxHalfW, gy), horizGridStroke)
+            }
             val ticksM = if (useImperial) listOf(0.9144 to "3ft", 9.144 to "30ft") else listOf(1.0 to "1m", 10.0 to "10m")
+            val tickStroke = 1.3.dp.toPx()
+            val tickLabelY = size.height - 6.dp.toPx()
             for ((tickDist, tickLbl) in ticksM) {
               if (tickDist <= dMax) {
                 val frac = GeodesicNavEngine.logScaleXteNorm(tickDist, dMax)
                 val dx = frac * maxHalfW
-                drawLine(Color(0xFF1E293B), Offset(midX - dx, padTopY), Offset(midX - dx, padBotY), 2f)
-                drawLine(Color(0xFF1E293B), Offset(midX + dx, padTopY), Offset(midX + dx, padBotY), 2f)
-                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX - dx - 14f, size.height - 8f, tickPaint)
-                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX + dx - 14f, size.height - 8f, tickPaint)
+                drawLine(Color(0xFF475569), Offset(midX - dx, padTopY), Offset(midX - dx, padBotY), tickStroke)
+                drawLine(Color(0xFF475569), Offset(midX + dx, padTopY), Offset(midX + dx, padBotY), tickStroke)
+                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX - dx, tickLabelY, tickPaint)
+                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX + dx, tickLabelY, tickPaint)
               }
             }
-            drawLine(Color(0xFF0F172A), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 2f)
-            drawLine(Color(0xFF0F172A), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 2f)
+            drawLine(Color(0xFF334155), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 1.2.dp.toPx())
+            drawLine(Color(0xFF334155), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 1.2.dp.toPx())
 
             // 2. Vertical A-B-R auto-framing (all 3: A, B, and R remain inside viewport)
             val lenM = maxOf(lineGuide?.totalLengthM ?: 10.0, 0.1)
             val stationM = lineGuide?.stationM ?: (lenM * 0.5)
+            val remainingM = lineGuide?.remainingM ?: (lenM - stationM)
             val yMin = minOf(0.0, minOf(lenM, stationM))
             val yMax = maxOf(lenM, stationM)
             val ySpan = (yMax - yMin).coerceAtLeast(0.1)
@@ -314,7 +477,7 @@ fun GuidanceScreen() {
               color = Color(0xFF00E5FF),
               start = Offset(midX, yA),
               end = Offset(midX, yB),
-              strokeWidth = 5.5f
+              strokeWidth = 3.dp.toPx()
             )
             // Dashed overrun/underrun centerline extension when R is behind A or past B
             val dashExt = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
@@ -323,7 +486,7 @@ fun GuidanceScreen() {
                 color = Color(0xFF38BDF8),
                 start = Offset(midX, yA),
                 end = Offset(midX, yFoot),
-                strokeWidth = 3f,
+                strokeWidth = 2.dp.toPx(),
                 pathEffect = dashExt
               )
             } else if (stationM > lenM) {
@@ -331,7 +494,7 @@ fun GuidanceScreen() {
                 color = Color(0xFF38BDF8),
                 start = Offset(midX, yB),
                 end = Offset(midX, yFoot),
-                strokeWidth = 3f,
+                strokeWidth = 2.dp.toPx(),
                 pathEffect = dashExt
               )
             }
@@ -343,36 +506,15 @@ fun GuidanceScreen() {
             val onLine = abs(offsetM) < 0.05
             val tieColor = if (onLine) Color(0xFF00FF7F) else Color(0xFFFFB300)
 
-            drawLine(tieColor, Offset(rx, ry), Offset(midX, yFoot), strokeWidth = 3.5f)
-            drawCircle(tieColor, radius = 5.5f, center = Offset(midX, yFoot))
+            drawLine(tieColor, Offset(rx, ry), Offset(midX, yFoot), strokeWidth = 2.2.dp.toPx())
+            drawCircle(tieColor, radius = 4.dp.toPx(), center = Offset(midX, yFoot))
 
             drawLine(
               color = Color(0xAAFFEA00),
               start = Offset(rx, ry),
               end = Offset(midX, yB),
-              strokeWidth = 2.5f,
+              strokeWidth = 1.6.dp.toPx(),
               pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-            )
-
-            // Point A marker & label
-            val aFill = if (target.fromHere) Color(0xFFFF9800) else Color(0xFF00E5FF)
-            drawCircle(Color.Black, radius = 10f, center = Offset(midX, yA))
-            drawCircle(aFill, radius = 7f, center = Offset(midX, yA))
-            drawContext.canvas.nativeCanvas.drawText(
-              if (target.fromHere) "A:HERE" else "A:${target.labelA}",
-              midX + 12f,
-              (yA + 6f).coerceIn(24f, size.height - 10f),
-              labelPaint
-            )
-
-            // Point B marker & label
-            drawCircle(Color.Black, radius = 12f, center = Offset(midX, yB))
-            drawCircle(Color(0xFF00FF7F), radius = 8.5f, center = Offset(midX, yB))
-            drawContext.canvas.nativeCanvas.drawText(
-              "B:${target.labelB}",
-              midX + 12f,
-              (yB - 8f).coerceIn(22f, size.height - 22f),
-              labelPaint
             )
 
             // Color-coded barbed heading vector rotated into line frame (A->B = UP)
@@ -383,15 +525,192 @@ fun GuidanceScreen() {
             drawBarbedArrow(
               start = Offset(rx, ry),
               angleRadCwFromUp = relHdgRad,
-              lengthPx = 46f,
+              lengthPx = 26.dp.toPx(),
               color = arrowCol,
-              strokeWidth = 5f
+              strokeWidth = 2.5.dp.toPx(),
+              headLen = 8.dp.toPx()
             )
 
-            // Rover tip marker & label
-            drawCircle(Color.Black, radius = 13f, center = Offset(rx, ry))
-            drawCircle(Color(0xFFFFEA00), radius = 9.5f, center = Offset(rx, ry))
-            drawContext.canvas.nativeCanvas.drawText("R", rx + 14f, ry + 10f, labelPaint)
+            // Reserve dot bounding boxes + draw enlarged A, B, R markers and labels
+            val placedRects = mutableListOf<Rect>()
+            val dotPad = 4.dp.toPx()
+            fun reserveDot(cx: Float, cy: Float, radius: Float) {
+              val r = radius + dotPad
+              placedRects.add(Rect(cx - r, cy - r, cx + r, cy + r))
+            }
+
+            val aOuter = 8.5.dp.toPx()
+            val bOuter = 9.5.dp.toPx()
+            val rOuter = 10.5.dp.toPx()
+            val aFill = if (target.fromHere) Color(0xFFFF9800) else Color(0xFF00E5FF)
+
+            drawCircle(Color.Black, radius = aOuter, center = Offset(midX, yA))
+            drawCircle(aFill, radius = 6.dp.toPx(), center = Offset(midX, yA))
+            reserveDot(midX, yA, aOuter)
+
+            drawCircle(Color.Black, radius = bOuter, center = Offset(midX, yB))
+            drawCircle(Color(0xFF00FF7F), radius = 7.dp.toPx(), center = Offset(midX, yB))
+            reserveDot(midX, yB, bOuter)
+
+            drawCircle(Color.Black, radius = rOuter, center = Offset(rx, ry))
+            drawCircle(Color(0xFFFFEA00), radius = 8.dp.toPx(), center = Offset(rx, ry))
+            reserveDot(rx, ry, rOuter)
+            reserveDot(midX, yFoot, 4.dp.toPx())
+
+            val rSign = if (rx >= midX) 1f else -1f
+            val sideSign = -rSign
+            val labelFm = labelPaint.fontMetrics
+            val labelH = labelFm.descent - labelFm.ascent
+            val marginX = 4.dp.toPx()
+            val boundsMinY = 6.dp.toPx()
+            val boundsMaxY = size.height - 22.dp.toPx()
+
+            fun drawAnchorLabel(text: String, anchorX: Float, anchorY: Float, radius: Float, preferSide: Float) {
+              val w = labelPaint.measureText(text)
+              val offset = radius + 6.dp.toPx()
+              var xStart = if (preferSide >= 0f) anchorX + offset else anchorX - offset - w
+              if (xStart < marginX || xStart + w > size.width - marginX) {
+                val flipSide = -preferSide
+                val alt = if (flipSide >= 0f) anchorX + offset else anchorX - offset - w
+                xStart = alt.coerceIn(marginX, (size.width - marginX - w).coerceAtLeast(marginX))
+              }
+              val cy = anchorY.coerceIn(boundsMinY + labelH * 0.5f, boundsMaxY - labelH * 0.5f)
+              val baseline = cy - (labelFm.ascent + labelFm.descent) * 0.5f
+              drawContext.canvas.nativeCanvas.drawText(text, xStart, baseline, labelPaint)
+              placedRects.add(Rect(xStart, cy - labelH * 0.5f, xStart + w, cy + labelH * 0.5f))
+            }
+
+            val shortA = if (target.fromHere) "A:HERE" else "A:${target.labelA.take(10)}"
+            val shortB = "B:${target.labelB.take(10)}"
+            drawAnchorLabel(shortA, midX, yA, aOuter, sideSign)
+            drawAnchorLabel(shortB, midX, yB, bOuter, sideSign)
+            drawAnchorLabel("R", rx, ry, rOuter, rSign)
+
+            // 4. Non-overlapping segment distance labels (XTE, R->B diag, Foot leg, A<->B)
+            if (lineGuide != null && lineGuide.valid) {
+              val xtePx = abs(rx - midX)
+              val diagLenPx = hypot(rx - midX, ry - yB)
+              val footToBPx = abs(yFoot - yB)
+              val footToAPx = abs(yFoot - yA)
+              val aToBPx = abs(yA - yB)
+
+              val segPlan = planLineSegmentLabels(
+                lenM = lenM,
+                stationM = stationM,
+                remainingM = remainingM,
+                offsetM = offsetM,
+                xtePx = xtePx,
+                diagLenPx = diagLenPx,
+                footToBPx = footToBPx,
+                footToAPx = footToAPx,
+                aToBPx = aToBPx,
+                minSegPx = 24.dp.toPx(),
+                minDiagPx = 36.dp.toPx(),
+                nearLinePx = 16.dp.toPx()
+              )
+
+              val segPad = 4.dp.toPx()
+              fun labelHalfW(txt: String): Float = segPaint.measureText(txt) * 0.5f + segPad
+
+              if (segPlan.showXte) {
+                val xteStr = GeodesicNavEngine.formatDistance(abs(offsetM), useImperial)
+                val xteCol = if (onLine) 0xFF00FF7F.toInt() else 0xFFFFB300.toInt()
+                val awayFromB = if (yFoot >= yB) 1f else -1f
+                val midXte = (rx + midX) * 0.5f
+                val dY = 14.dp.toPx()
+                drawFramedSegmentLabel(
+                  text = xteStr,
+                  candidates = listOf(
+                    Offset(midXte, yFoot + awayFromB * dY),
+                    Offset(midXte, yFoot - awayFromB * dY)
+                  ),
+                  textColor = xteCol,
+                  paint = segPaint,
+                  placedRects = placedRects,
+                  boundsMinY = boundsMinY,
+                  boundsMaxY = boundsMaxY
+                )
+              }
+
+              if (segPlan.showDiagRB && tgtGuide != null) {
+                val rbStr = GeodesicNavEngine.formatDistance(tgtGuide.distanceM, useImperial)
+                val mx = (rx + midX) * 0.5f
+                val my = (ry + yB) * 0.5f
+                val vx = midX - rx
+                val vy = yB - ry
+                val lenV = hypot(vx, vy).coerceAtLeast(1f)
+                var nx = -vy / lenV
+                var ny = vx / lenV
+                val toFootX = midX - mx
+                val toFootY = yFoot - my
+                if (nx * toFootX + ny * toFootY > 0f) {
+                  nx = -nx
+                  ny = -ny
+                }
+                drawFramedSegmentLabel(
+                  text = rbStr,
+                  candidates = listOf(
+                    Offset(mx + nx * 16.dp.toPx(), my + ny * 16.dp.toPx()),
+                    Offset(mx + nx * 24.dp.toPx(), my + ny * 24.dp.toPx()),
+                    Offset(mx, my)
+                  ),
+                  textColor = 0xFFFFEA00.toInt(),
+                  paint = segPaint,
+                  placedRects = placedRects,
+                  boundsMinY = boundsMinY,
+                  boundsMaxY = boundsMaxY
+                )
+              }
+
+              if (segPlan.verticalLegKind != VerticalLegKind.NONE) {
+                val legStr = GeodesicNavEngine.formatDistance(segPlan.verticalLegDistM, useImperial)
+                val (y0, y1) = when (segPlan.verticalLegKind) {
+                  VerticalLegKind.FOOT_TO_B -> yFoot to yB
+                  VerticalLegKind.FOOT_TO_A_UNDERRUN -> yFoot to yA
+                  VerticalLegKind.B_TO_FOOT_OVERRUN -> yB to yFoot
+                  VerticalLegKind.NONE -> yFoot to yB
+                }
+                val ym = (y0 + y1) * 0.5f
+                val hw = labelHalfW(legStr)
+                val shiftX = hw + 10.dp.toPx()
+                val shiftY = 14.dp.toPx()
+                drawFramedSegmentLabel(
+                  text = legStr,
+                  candidates = listOf(
+                    Offset(midX + rSign * shiftX, ym),
+                    Offset(midX - rSign * shiftX, ym),
+                    Offset(midX + rSign * shiftX, ym - shiftY),
+                    Offset(midX + rSign * shiftX, ym + shiftY)
+                  ),
+                  textColor = 0xFF7DD3FC.toInt(),
+                  paint = segPaint,
+                  placedRects = placedRects,
+                  boundsMinY = boundsMinY,
+                  boundsMaxY = boundsMaxY
+                )
+              }
+
+              if (segPlan.showTotalAB) {
+                val abStr = GeodesicNavEngine.formatDistance(lenM, useImperial)
+                val hw = labelHalfW(abStr)
+                val shiftX = hw + 10.dp.toPx()
+                val ym = (yA + yB) * 0.5f
+                drawFramedSegmentLabel(
+                  text = abStr,
+                  candidates = listOf(
+                    Offset(midX - rSign * shiftX, ym),
+                    Offset(midX - rSign * shiftX, yA + (yB - yA) * 0.32f),
+                    Offset(midX - rSign * shiftX, yA + (yB - yA) * 0.68f),
+                    Offset(midX + rSign * shiftX, ym)
+                  ),
+                  textColor = 0xFF00E5FF.toInt(),
+                  paint = segPaint,
+                  placedRects = placedRects,
+                  boundsMinY = boundsMinY,
+                  boundsMaxY = boundsMaxY
+                )
+              }
+            }
           }
           Text(
             text = if (tgtGuide != null) {
@@ -399,9 +718,10 @@ fun GuidanceScreen() {
             } else {
               "Tap a corner or boundary segment on Map to start stakeout"
             },
-            color = Color(0xFFE2E8F0),
+            color = Color(0xFFF1F5F9),
             fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -429,9 +749,11 @@ fun GuidanceScreen() {
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+              .weight(1f)
+              .padding(end = 8.dp)
+              .basicMarquee(iterations = Int.MAX_VALUE)
           )
           Surface(
             color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
@@ -477,19 +799,26 @@ fun GuidanceScreen() {
           Text(
             text = String.format(
               Locale.US,
-              "Sta:%s (%+.0f%%)  Rem:%s  XTE:%s %s",
+              "Sta: %s (%+.0f%%)  |  Rem: %s",
               stStr,
               lineGuide.pctComplete,
-              remStr,
-              xteStr,
-              side
+              remStr
             ),
-            color = if (abs(lineGuide.offsetM) < 0.05) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
+            color = Color(0xFFE2E8F0),
             fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "XTE: $xteStr  $side",
+            color = if (abs(lineGuide.offsetM) < 0.05) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            softWrap = false
           )
         }
 
