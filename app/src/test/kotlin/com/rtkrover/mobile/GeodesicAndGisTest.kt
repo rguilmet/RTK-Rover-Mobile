@@ -5,7 +5,9 @@ import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.ui.VerticalLegKind
+import com.rtkrover.mobile.ui.computeNavTrueScaleFrame
 import com.rtkrover.mobile.ui.planLineSegmentLabels
+import com.rtkrover.mobile.ui.zoomForMetersPerPixel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -182,5 +184,48 @@ class GeodesicAndGisTest {
     assertEquals(VerticalLegKind.B_TO_FOOT_OVERRUN, case3.verticalLegKind)
     assertEquals(30.0, case3.verticalLegDistM, 1e-6)
     assertTrue(case3.showTotalAB)
+  }
+
+  @Test
+  fun zoomAndTrueScaleFramePreserveIsotropicScaleAndBounds() {
+    // Verify zoomForMetersPerPixel inverts WebMercator.metersPerPixel across scales
+    for ((lat, mpp) in listOf(42.36 to 0.015, 42.36 to 0.5, 0.0 to 1.25)) {
+      val z = zoomForMetersPerPixel(lat, mpp)
+      val back = WebMercator.metersPerPixel(lat, z)
+      assertEquals(mpp, back, mpp * 1e-4)
+    }
+
+    val w = 1000f
+    val padSide = 80f
+    val padTop = 90f
+    val padBot = 780f
+    val cases = listOf(
+      Triple(100.0, 40.0, 12.0),   // Case 1: between A and B
+      Triple(100.0, -25.0, -15.0), // Case 2: behind A
+      Triple(100.0, 130.0, 20.0),  // Case 3: past B
+      Triple(40.0, 20.0, 80.0)     // Large cross-track offset constraining horizontal width
+    )
+    for ((lenM, stationM, offsetM) in cases) {
+      val f = computeNavTrueScaleFrame(
+        lenM = lenM,
+        stationM = stationM,
+        offsetM = offsetM,
+        canvasW = w,
+        padSideX = padSide,
+        padTopY = padTop,
+        padBotY = padBot
+      )
+      assertTrue(f.pxPerM > 0f)
+      // Isotropic X/Y scaling: R->Foot px and A->B px use the same pxPerM
+      assertEquals(kotlin.math.abs(offsetM) * f.pxPerM, kotlin.math.abs(f.rx - f.lineX).toDouble(), 1e-2)
+      assertEquals(lenM * f.pxPerM, kotlin.math.abs(f.yA - f.yB).toDouble(), 1e-2)
+      // All three markers A, B, R stay inside the padded viewport
+      for (x in listOf(f.lineX, f.rx)) {
+        assertTrue("X=$x out of bounds [$padSide, ${w - padSide}]", x >= padSide - 0.5f && x <= w - padSide + 0.5f)
+      }
+      for (y in listOf(f.yA, f.yB, f.ry)) {
+        assertTrue("Y=$y out of bounds [$padTop, $padBot]", y >= padTop - 0.5f && y <= padBot + 0.5f)
+      }
+    }
   }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.3] - 2026-12-03
+### Changed
+- **NAV (`Guide`) Plain `A`/`B` Labels & 1-Tap Oriented Background Map (`GuidanceScreen.kt`):**
+  - Simplified canvas anchor labels on `A` and `B` dots to plain `A` and `B` (relying on the marquee header below for full pin names).
+  - Added a 1-tap `BG: LOG` / `BG: <LAYER>` background toggle (`RoverSessionRepository.navMapBgEnabled`) on the NAV action row:
+    - `LOG` mode retains the high-precision logarithmic cross-track grid.
+    - `MAP` mode switches Line-Up to an isotropic 1:1 true-scale rotated frame (`A -> B` straight UP) and renders the active `SAT`, `OSM`, or `MBTILES` layer beneath a high-contrast scrim, complete with a rotated North arrow badge and ground scale bar (plus aligned North-up imagery in Bullseye mode).
+
 ## [v0.5.2] - 2026-12-03
 ### Changed
 - **NAV (`Guide`) Screen Visual & Segment-Label Upgrades (`GuidanceScreen.kt`):**

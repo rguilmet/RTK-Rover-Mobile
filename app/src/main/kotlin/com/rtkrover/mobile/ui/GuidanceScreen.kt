@@ -41,15 +41,22 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rtkrover.mobile.map.BaseMapLayer
+import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
 import com.rtkrover.mobile.service.StakeoutKind
@@ -57,9 +64,204 @@ import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal fun zoomForMetersPerPixel(lat: Double, metersPerPx: Double): Double {
+  val clampedLat = lat.coerceIn(-85.05112878, 85.05112878)
+  val mpp = metersPerPx.coerceAtLeast(1e-5)
+  val latRad = clampedLat * PI / 180.0
+  return (ln(156543.03392 * cos(latRad) / mpp) / ln(2.0)).coerceIn(1.0, 25.0)
+}
+
+internal data class NavTrueScaleFrame(
+  val pxPerM: Float,
+  val lineX: Float,
+  val yA: Float,
+  val yB: Float,
+  val yFoot: Float,
+  val rx: Float,
+  val ry: Float
+)
+
+internal fun computeNavTrueScaleFrame(
+  lenM: Double,
+  stationM: Double,
+  offsetM: Double,
+  canvasW: Float,
+  padSideX: Float,
+  padTopY: Float,
+  padBotY: Float
+): NavTrueScaleFrame {
+  val yMin = minOf(0.0, minOf(lenM, stationM))
+  val yMax = maxOf(lenM, stationM)
+  val ySpan = maxOf(yMax - yMin, 1.0)
+
+  val xMin = minOf(0.0, offsetM)
+  val xMax = maxOf(0.0, offsetM)
+  val xSpan = maxOf(xMax - xMin, 1.0)
+
+  val usableH = (padBotY - padTopY).coerceAtLeast(10f)
+  val usableW = (canvasW - 2f * padSideX).coerceAtLeast(10f)
+  val pxPerM = minOf(usableH / ySpan, usableW / xSpan).toFloat()
+
+  val centerX = canvasW * 0.5f
+  val centerY = (padTopY + padBotY) * 0.5f
+  val xMidM = (xMin + xMax) * 0.5
+  val yMidM = (yMin + yMax) * 0.5
+
+  val lineX = (centerX - xMidM * pxPerM).toFloat()
+  val yA = (centerY + (yMidM - 0.0) * pxPerM).toFloat()
+  val yB = (centerY + (yMidM - lenM) * pxPerM).toFloat()
+  val yFoot = (centerY + (yMidM - stationM) * pxPerM).toFloat()
+  val rx = (lineX + offsetM * pxPerM).toFloat()
+  val ry = yFoot
+
+  return NavTrueScaleFrame(
+    pxPerM = pxPerM,
+    lineX = lineX,
+    yA = yA,
+    yB = yB,
+    yFoot = yFoot,
+    rx = rx,
+    ry = ry
+  )
+}
+
+private fun DrawScope.drawOrientedMapBackdrop(
+  layer: BaseMapLayer,
+  pivotLat: Double,
+  pivotLon: Double,
+  pivotScreen: Offset,
+  pxPerM: Double,
+  upBearingDeg: Float
+) {
+  val zoom = zoomForMetersPerPixel(pivotLat, 1.0 / pxPerM.coerceAtLeast(1e-4))
+  val maxNative = if (layer == BaseMapLayer.OFFLINE_MBTILES) {
+    RoverSessionRepository.tileManager.mbTilesMaxZoom
+  } else {
+    layer.maxNativeZoom
+  }
+  val tileZ = floor(zoom).toInt().coerceIn(1, maxNative)
+  val tileScale = 2.0.pow(zoom - tileZ)
+  val tileDrawPx = (WebMercator.TILE_SIZE_PX * tileScale).toFloat()
+  val (cwx, cwy) = WebMercator.latLonToWorldPx(pivotLat, pivotLon, zoom)
+
+  val maxDx = maxOf(pivotScreen.x, size.width - pivotScreen.x)
+  val maxDy = maxOf(pivotScreen.y, size.height - pivotScreen.y)
+  val coverR = hypot(maxDx, maxDy).toDouble()
+
+  val maxIdx = (1 shl tileZ) - 1
+  val minTx = floor((cwx - coverR) / tileDrawPx).toInt().coerceIn(0, maxIdx)
+  val maxTx = ceil((cwx + coverR) / tileDrawPx).toInt().coerceIn(0, maxIdx)
+  val minTy = floor((cwy - coverR) / tileDrawPx).toInt().coerceIn(0, maxIdx)
+  val maxTy = ceil((cwy + coverR) / tileDrawPx).toInt().coerceIn(0, maxIdx)
+
+  clipRect {
+    withTransform({
+      rotate(degrees = -upBearingDeg, pivot = pivotScreen)
+    }) {
+      val drawSize = IntSize(ceil(tileDrawPx).toInt() + 1, ceil(tileDrawPx).toInt() + 1)
+      for (ty in minTy..maxTy) {
+        for (tx in minTx..maxTx) {
+          val bmp = RoverSessionRepository.tileManager.getTileOrLoad(layer, tileZ, tx, ty)
+          if (bmp != null) {
+            val sx = (pivotScreen.x + (tx * tileDrawPx - cwx)).roundToInt()
+            val sy = (pivotScreen.y + (ty * tileDrawPx - cwy)).roundToInt()
+            drawImage(
+              image = bmp.asImageBitmap(),
+              dstOffset = IntOffset(sx, sy),
+              dstSize = drawSize
+            )
+          }
+        }
+      }
+    }
+    drawRect(Color(0x780B1016))
+  }
+}
+
+private fun DrawScope.drawMapScaleBarAndNorth(
+  pxPerM: Float,
+  upBearingDeg: Float,
+  useImperial: Boolean
+) {
+  // Compact top-left North badge pointing toward true north (-upBearingDeg from UP)
+  val nCenter = Offset(22.dp.toPx(), 22.dp.toPx())
+  val badgeR = 14.dp.toPx()
+  drawCircle(Color(0xBB0B1016), radius = badgeR, center = nCenter)
+  drawCircle(Color(0xFF475569), radius = badgeR, center = nCenter, style = Stroke(width = 1.dp.toPx()))
+  val northRad = (-upBearingDeg) * PI / 180.0
+  drawBarbedArrow(
+    start = nCenter,
+    angleRadCwFromUp = northRad,
+    lengthPx = 10.dp.toPx(),
+    color = Color(0xFFFF5252),
+    strokeWidth = 2.dp.toPx(),
+    headLen = 5.dp.toPx()
+  )
+  val nPaint = android.graphics.Paint().apply {
+    color = android.graphics.Color.WHITE
+    textSize = 9.5.sp.toPx()
+    isFakeBoldText = true
+    textAlign = android.graphics.Paint.Align.CENTER
+    isAntiAlias = true
+    setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+  }
+  drawContext.canvas.nativeCanvas.drawText("N", nCenter.x, nCenter.y + badgeR + 10.dp.toPx(), nPaint)
+
+  // Bottom-left 1:1 ground scale bar
+  val targetPx = 55.dp.toPx().toDouble()
+  val candidatesM: List<Pair<Double, String>> = if (useImperial) {
+    listOf(
+      1.524 to "5ft",
+      3.048 to "10ft",
+      6.096 to "20ft",
+      15.24 to "50ft",
+      30.48 to "100ft",
+      60.96 to "200ft",
+      152.4 to "500ft",
+      304.8 to "1000ft"
+    )
+  } else {
+    listOf(
+      1.0 to "1m",
+      2.0 to "2m",
+      5.0 to "5m",
+      10.0 to "10m",
+      20.0 to "20m",
+      50.0 to "50m",
+      100.0 to "100m",
+      200.0 to "200m",
+      500.0 to "500m"
+    )
+  }
+  val safePxPerM = pxPerM.coerceAtLeast(1e-4f).toDouble()
+  val chosen = candidatesM.minByOrNull { (distM, _) -> abs(distM * safePxPerM - targetPx) } ?: (10.0 to "10m")
+  val barW = (chosen.first * safePxPerM).toFloat().coerceIn(24.dp.toPx(), size.width * 0.35f)
+  val barX = 12.dp.toPx()
+  val barY = size.height - 10.dp.toPx()
+  val tickH = 4.dp.toPx()
+  val strokeW = 2.dp.toPx()
+  drawLine(Color(0xFFE2E8F0), Offset(barX, barY), Offset(barX + barW, barY), strokeW)
+  drawLine(Color(0xFFE2E8F0), Offset(barX, barY - tickH), Offset(barX, barY + 1.dp.toPx()), strokeW)
+  drawLine(Color(0xFFE2E8F0), Offset(barX + barW, barY - tickH), Offset(barX + barW, barY + 1.dp.toPx()), strokeW)
+  val scalePaint = android.graphics.Paint().apply {
+    color = 0xFFE2E8F0.toInt()
+    textSize = 10.5.sp.toPx()
+    isFakeBoldText = true
+    textAlign = android.graphics.Paint.Align.LEFT
+    isAntiAlias = true
+    setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+  }
+  drawContext.canvas.nativeCanvas.drawText(chosen.second, barX, barY - 6.dp.toPx(), scalePaint)
+}
 
 internal enum class VerticalLegKind {
   NONE,
@@ -250,6 +452,11 @@ fun GuidanceScreen() {
   val phoneAudio by RoverSessionRepository.phoneAudioEnabled.collectAsState()
   val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
   val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
+  val baseLayer by RoverSessionRepository.baseMapLayer.collectAsState()
+  val navMapBg by RoverSessionRepository.navMapBgEnabled.collectAsState()
+  val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
+
+  val effectiveMapLayer = if (baseLayer == BaseMapLayer.DARK_CAD) BaseMapLayer.SATELLITE else baseLayer
 
   var audioExpanded by remember { mutableStateOf(false) }
 
@@ -301,8 +508,24 @@ fun GuidanceScreen() {
               .fillMaxWidth()
               .height(300.dp)
           ) {
+            @Suppress("UNUSED_EXPRESSION")
+            tileVer
+
             val c = Offset(size.width * 0.5f, size.height * 0.5f)
             val maxR = minOf(size.width, size.height) * 0.44f
+            val pxPerM = maxR / 5.0f
+
+            if (navMapBg && target.pointB != null) {
+              drawOrientedMapBackdrop(
+                layer = effectiveMapLayer,
+                pivotLat = target.pointB.latitude,
+                pivotLon = target.pointB.longitude,
+                pivotScreen = c,
+                pxPerM = pxPerM.toDouble(),
+                upBearingDeg = 0f
+              )
+            }
+
             val rings = listOf(5.0f, 1.0f, 0.2f, 0.05f)
             val ringLabels = if (useImperial) listOf("16ft", "3ft", "0.7ft", "2in") else listOf("5m", "1m", "20cm", "5cm")
             val colors = listOf(Color(0xFF475569), Color(0xFF64748B), Color(0xFF0EA5E9), Color(0xFF00FF7F))
@@ -327,7 +550,6 @@ fun GuidanceScreen() {
             drawLine(Color(0xFF3B4C63), Offset(c.x - maxR, c.y), Offset(c.x + maxR, c.y), gridStroke)
             drawLine(Color(0xFF3B4C63), Offset(c.x, c.y - maxR), Offset(c.x, c.y + maxR), gridStroke)
 
-            val pxPerM = maxR / 5.0f
             // Deed incoming A -> B chord in Bullseye view
             if (!target.fromHere && lineGuide != null && lineGuide.valid && lineGuide.totalLengthM > 0.1) {
               val brgToA = ((lineGuide.lineBearingDeg + 180f) % 360f) * PI / 180.0
@@ -409,6 +631,9 @@ fun GuidanceScreen() {
               .fillMaxWidth()
               .height(320.dp)
           ) {
+            @Suppress("UNUSED_EXPRESSION")
+            tileVer
+
             val midX = size.width * 0.5f
             val padTopY = 34.dp.toPx()
             val padBotY = size.height - 42.dp.toPx()
@@ -437,46 +662,93 @@ fun GuidanceScreen() {
               isAntiAlias = true
             }
 
-            // 1. Visible background grid + symmetric logarithmic reference ticks (matching Rover Tile 0)
-            val horizGridStroke = 1.dp.toPx()
-            for (fracY in listOf(0.25f, 0.50f, 0.75f)) {
-              val gy = padTopY + usableH * fracY
-              drawLine(Color(0xFF263447), Offset(midX - maxHalfW, gy), Offset(midX + maxHalfW, gy), horizGridStroke)
-            }
-            val ticksM = if (useImperial) listOf(0.9144 to "3ft", 9.144 to "30ft") else listOf(1.0 to "1m", 10.0 to "10m")
-            val tickStroke = 1.3.dp.toPx()
-            val tickLabelY = size.height - 6.dp.toPx()
-            for ((tickDist, tickLbl) in ticksM) {
-              if (tickDist <= dMax) {
-                val frac = GeodesicNavEngine.logScaleXteNorm(tickDist, dMax)
-                val dx = frac * maxHalfW
-                drawLine(Color(0xFF475569), Offset(midX - dx, padTopY), Offset(midX - dx, padBotY), tickStroke)
-                drawLine(Color(0xFF475569), Offset(midX + dx, padTopY), Offset(midX + dx, padBotY), tickStroke)
-                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX - dx, tickLabelY, tickPaint)
-                drawContext.canvas.nativeCanvas.drawText(tickLbl, midX + dx, tickLabelY, tickPaint)
-              }
-            }
-            drawLine(Color(0xFF334155), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 1.2.dp.toPx())
-            drawLine(Color(0xFF334155), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 1.2.dp.toPx())
-
-            // 2. Vertical A-B-R auto-framing (all 3: A, B, and R remain inside viewport)
+            // 1. Frame A-B-R geometry (1:1 linear true-scale in MAP mode vs. log-X in LOG mode)
             val lenM = maxOf(lineGuide?.totalLengthM ?: 10.0, 0.1)
             val stationM = lineGuide?.stationM ?: (lenM * 0.5)
             val remainingM = lineGuide?.remainingM ?: (lenM - stationM)
-            val yMin = minOf(0.0, minOf(lenM, stationM))
-            val yMax = maxOf(lenM, stationM)
-            val ySpan = (yMax - yMin).coerceAtLeast(0.1)
-            fun yForAlong(s: Double): Float = padBotY - ((s - yMin) / ySpan).toFloat() * usableH
+            val mapPivotPt = target.pointA ?: target.pointB
+            val useTrueScaleMap = navMapBg && mapPivotPt != null && lineGuide != null && lineGuide.valid
 
-            val yA = yForAlong(0.0)
-            val yB = yForAlong(lenM)
-            val yFoot = yForAlong(stationM)
+            val lineX: Float
+            val yA: Float
+            val yB: Float
+            val yFoot: Float
+            val rx: Float
+            val ry: Float
+            if (useTrueScaleMap) {
+              val frame = computeNavTrueScaleFrame(
+                lenM = lenM,
+                stationM = stationM,
+                offsetM = offsetM,
+                canvasW = size.width,
+                padSideX = 32.dp.toPx(),
+                padTopY = padTopY,
+                padBotY = padBotY
+              )
+              lineX = frame.lineX
+              yA = frame.yA
+              yB = frame.yB
+              yFoot = frame.yFoot
+              rx = frame.rx
+              ry = frame.ry
+
+              val pivotPt = target.pointA ?: target.pointB!!
+              val pivotScreen = if (target.pointA != null) Offset(lineX, yA) else Offset(lineX, yB)
+              drawOrientedMapBackdrop(
+                layer = effectiveMapLayer,
+                pivotLat = pivotPt.latitude,
+                pivotLon = pivotPt.longitude,
+                pivotScreen = pivotScreen,
+                pxPerM = frame.pxPerM.toDouble(),
+                upBearingDeg = lineGuide.lineBearingDeg
+              )
+              drawMapScaleBarAndNorth(
+                pxPerM = frame.pxPerM,
+                upBearingDeg = lineGuide.lineBearingDeg,
+                useImperial = useImperial
+              )
+            } else {
+              // Visible background grid + symmetric logarithmic reference ticks (matching Rover Tile 0)
+              val horizGridStroke = 1.dp.toPx()
+              for (fracY in listOf(0.25f, 0.50f, 0.75f)) {
+                val gy = padTopY + usableH * fracY
+                drawLine(Color(0xFF263447), Offset(midX - maxHalfW, gy), Offset(midX + maxHalfW, gy), horizGridStroke)
+              }
+              val ticksM = if (useImperial) listOf(0.9144 to "3ft", 9.144 to "30ft") else listOf(1.0 to "1m", 10.0 to "10m")
+              val tickStroke = 1.3.dp.toPx()
+              val tickLabelY = size.height - 6.dp.toPx()
+              for ((tickDist, tickLbl) in ticksM) {
+                if (tickDist <= dMax) {
+                  val frac = GeodesicNavEngine.logScaleXteNorm(tickDist, dMax)
+                  val dx = frac * maxHalfW
+                  drawLine(Color(0xFF475569), Offset(midX - dx, padTopY), Offset(midX - dx, padBotY), tickStroke)
+                  drawLine(Color(0xFF475569), Offset(midX + dx, padTopY), Offset(midX + dx, padBotY), tickStroke)
+                  drawContext.canvas.nativeCanvas.drawText(tickLbl, midX - dx, tickLabelY, tickPaint)
+                  drawContext.canvas.nativeCanvas.drawText(tickLbl, midX + dx, tickLabelY, tickPaint)
+                }
+              }
+              drawLine(Color(0xFF334155), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 1.2.dp.toPx())
+              drawLine(Color(0xFF334155), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 1.2.dp.toPx())
+
+              val yMin = minOf(0.0, minOf(lenM, stationM))
+              val yMax = maxOf(lenM, stationM)
+              val ySpan = (yMax - yMin).coerceAtLeast(0.1)
+              fun yForAlong(s: Double): Float = padBotY - ((s - yMin) / ySpan).toFloat() * usableH
+
+              lineX = midX
+              yA = yForAlong(0.0)
+              yB = yForAlong(lenM)
+              yFoot = yForAlong(stationM)
+              val xteNorm = GeodesicNavEngine.logScaleXteNorm(offsetM, dMax)
+              rx = lineX + xteNorm * maxHalfW
+              ry = yFoot
+            }
 
             // Solid deed line A <-> B
             drawLine(
               color = Color(0xFF00E5FF),
-              start = Offset(midX, yA),
-              end = Offset(midX, yB),
+              start = Offset(lineX, yA),
+              end = Offset(lineX, yB),
               strokeWidth = 3.dp.toPx()
             )
             // Dashed overrun/underrun centerline extension when R is behind A or past B
@@ -484,35 +756,32 @@ fun GuidanceScreen() {
             if (stationM < 0.0) {
               drawLine(
                 color = Color(0xFF38BDF8),
-                start = Offset(midX, yA),
-                end = Offset(midX, yFoot),
+                start = Offset(lineX, yA),
+                end = Offset(lineX, yFoot),
                 strokeWidth = 2.dp.toPx(),
                 pathEffect = dashExt
               )
             } else if (stationM > lenM) {
               drawLine(
                 color = Color(0xFF38BDF8),
-                start = Offset(midX, yB),
-                end = Offset(midX, yFoot),
+                start = Offset(lineX, yB),
+                end = Offset(lineX, yFoot),
                 strokeWidth = 2.dp.toPx(),
                 pathEffect = dashExt
               )
             }
 
             // 3. Plot Rover R + Perpendicular Tie R->Foot + Hypotenuse R->B
-            val xteNorm = GeodesicNavEngine.logScaleXteNorm(offsetM, dMax)
-            val rx = midX + xteNorm * maxHalfW
-            val ry = yFoot
             val onLine = abs(offsetM) < 0.05
             val tieColor = if (onLine) Color(0xFF00FF7F) else Color(0xFFFFB300)
 
-            drawLine(tieColor, Offset(rx, ry), Offset(midX, yFoot), strokeWidth = 2.2.dp.toPx())
-            drawCircle(tieColor, radius = 4.dp.toPx(), center = Offset(midX, yFoot))
+            drawLine(tieColor, Offset(rx, ry), Offset(lineX, yFoot), strokeWidth = 2.2.dp.toPx())
+            drawCircle(tieColor, radius = 4.dp.toPx(), center = Offset(lineX, yFoot))
 
             drawLine(
               color = Color(0xAAFFEA00),
               start = Offset(rx, ry),
-              end = Offset(midX, yB),
+              end = Offset(lineX, yB),
               strokeWidth = 1.6.dp.toPx(),
               pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
             )
@@ -531,7 +800,7 @@ fun GuidanceScreen() {
               headLen = 8.dp.toPx()
             )
 
-            // Reserve dot bounding boxes + draw enlarged A, B, R markers and labels
+            // Reserve dot bounding boxes + draw enlarged A, B, R markers and plain A/B/R labels
             val placedRects = mutableListOf<Rect>()
             val dotPad = 4.dp.toPx()
             fun reserveDot(cx: Float, cy: Float, radius: Float) {
@@ -544,20 +813,20 @@ fun GuidanceScreen() {
             val rOuter = 10.5.dp.toPx()
             val aFill = if (target.fromHere) Color(0xFFFF9800) else Color(0xFF00E5FF)
 
-            drawCircle(Color.Black, radius = aOuter, center = Offset(midX, yA))
-            drawCircle(aFill, radius = 6.dp.toPx(), center = Offset(midX, yA))
-            reserveDot(midX, yA, aOuter)
+            drawCircle(Color.Black, radius = aOuter, center = Offset(lineX, yA))
+            drawCircle(aFill, radius = 6.dp.toPx(), center = Offset(lineX, yA))
+            reserveDot(lineX, yA, aOuter)
 
-            drawCircle(Color.Black, radius = bOuter, center = Offset(midX, yB))
-            drawCircle(Color(0xFF00FF7F), radius = 7.dp.toPx(), center = Offset(midX, yB))
-            reserveDot(midX, yB, bOuter)
+            drawCircle(Color.Black, radius = bOuter, center = Offset(lineX, yB))
+            drawCircle(Color(0xFF00FF7F), radius = 7.dp.toPx(), center = Offset(lineX, yB))
+            reserveDot(lineX, yB, bOuter)
 
             drawCircle(Color.Black, radius = rOuter, center = Offset(rx, ry))
             drawCircle(Color(0xFFFFEA00), radius = 8.dp.toPx(), center = Offset(rx, ry))
             reserveDot(rx, ry, rOuter)
-            reserveDot(midX, yFoot, 4.dp.toPx())
+            reserveDot(lineX, yFoot, 4.dp.toPx())
 
-            val rSign = if (rx >= midX) 1f else -1f
+            val rSign = if (rx >= lineX) 1f else -1f
             val sideSign = -rSign
             val labelFm = labelPaint.fontMetrics
             val labelH = labelFm.descent - labelFm.ascent
@@ -580,16 +849,14 @@ fun GuidanceScreen() {
               placedRects.add(Rect(xStart, cy - labelH * 0.5f, xStart + w, cy + labelH * 0.5f))
             }
 
-            val shortA = if (target.fromHere) "A:HERE" else "A:${target.labelA.take(10)}"
-            val shortB = "B:${target.labelB.take(10)}"
-            drawAnchorLabel(shortA, midX, yA, aOuter, sideSign)
-            drawAnchorLabel(shortB, midX, yB, bOuter, sideSign)
+            drawAnchorLabel("A", lineX, yA, aOuter, sideSign)
+            drawAnchorLabel("B", lineX, yB, bOuter, sideSign)
             drawAnchorLabel("R", rx, ry, rOuter, rSign)
 
             // 4. Non-overlapping segment distance labels (XTE, R->B diag, Foot leg, A<->B)
             if (lineGuide != null && lineGuide.valid) {
-              val xtePx = abs(rx - midX)
-              val diagLenPx = hypot(rx - midX, ry - yB)
+              val xtePx = abs(rx - lineX)
+              val diagLenPx = hypot(rx - lineX, ry - yB)
               val footToBPx = abs(yFoot - yB)
               val footToAPx = abs(yFoot - yA)
               val aToBPx = abs(yA - yB)
@@ -616,7 +883,7 @@ fun GuidanceScreen() {
                 val xteStr = GeodesicNavEngine.formatDistance(abs(offsetM), useImperial)
                 val xteCol = if (onLine) 0xFF00FF7F.toInt() else 0xFFFFB300.toInt()
                 val awayFromB = if (yFoot >= yB) 1f else -1f
-                val midXte = (rx + midX) * 0.5f
+                val midXte = (rx + lineX) * 0.5f
                 val dY = 14.dp.toPx()
                 drawFramedSegmentLabel(
                   text = xteStr,
@@ -634,14 +901,14 @@ fun GuidanceScreen() {
 
               if (segPlan.showDiagRB && tgtGuide != null) {
                 val rbStr = GeodesicNavEngine.formatDistance(tgtGuide.distanceM, useImperial)
-                val mx = (rx + midX) * 0.5f
+                val mx = (rx + lineX) * 0.5f
                 val my = (ry + yB) * 0.5f
-                val vx = midX - rx
+                val vx = lineX - rx
                 val vy = yB - ry
                 val lenV = hypot(vx, vy).coerceAtLeast(1f)
                 var nx = -vy / lenV
                 var ny = vx / lenV
-                val toFootX = midX - mx
+                val toFootX = lineX - mx
                 val toFootY = yFoot - my
                 if (nx * toFootX + ny * toFootY > 0f) {
                   nx = -nx
@@ -677,10 +944,10 @@ fun GuidanceScreen() {
                 drawFramedSegmentLabel(
                   text = legStr,
                   candidates = listOf(
-                    Offset(midX + rSign * shiftX, ym),
-                    Offset(midX - rSign * shiftX, ym),
-                    Offset(midX + rSign * shiftX, ym - shiftY),
-                    Offset(midX + rSign * shiftX, ym + shiftY)
+                    Offset(lineX + rSign * shiftX, ym),
+                    Offset(lineX - rSign * shiftX, ym),
+                    Offset(lineX + rSign * shiftX, ym - shiftY),
+                    Offset(lineX + rSign * shiftX, ym + shiftY)
                   ),
                   textColor = 0xFF7DD3FC.toInt(),
                   paint = segPaint,
@@ -698,10 +965,10 @@ fun GuidanceScreen() {
                 drawFramedSegmentLabel(
                   text = abStr,
                   candidates = listOf(
-                    Offset(midX - rSign * shiftX, ym),
-                    Offset(midX - rSign * shiftX, yA + (yB - yA) * 0.32f),
-                    Offset(midX - rSign * shiftX, yA + (yB - yA) * 0.68f),
-                    Offset(midX + rSign * shiftX, ym)
+                    Offset(lineX - rSign * shiftX, ym),
+                    Offset(lineX - rSign * shiftX, yA + (yB - yA) * 0.32f),
+                    Offset(lineX - rSign * shiftX, yA + (yB - yA) * 0.68f),
+                    Offset(lineX + rSign * shiftX, ym)
                   ),
                   textColor = 0xFF00E5FF.toInt(),
                   paint = segPaint,
@@ -828,6 +1095,30 @@ fun GuidanceScreen() {
             .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+          if (navMapBg) {
+            Button(
+              onClick = { RoverSessionRepository.setNavMapBgEnabled(false) },
+              shape = RoverButtonShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF0284C7),
+                contentColor = Color.White
+              ),
+              contentPadding = btnPad
+            ) {
+              Text("BG: ${effectiveMapLayer.label}", maxLines = 1, softWrap = false)
+            }
+          } else {
+            OutlinedButton(
+              onClick = { RoverSessionRepository.setNavMapBgEnabled(true) },
+              shape = RoverButtonShape,
+              colors = outlinedColors,
+              border = btnBorder,
+              contentPadding = btnPad
+            ) {
+              Text("BG: LOG", maxLines = 1, softWrap = false)
+            }
+          }
+
           FilledTonalButton(
             onClick = { RoverSessionRepository.toggleAnchorMode() },
             enabled = target.pointB != null,

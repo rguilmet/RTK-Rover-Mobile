@@ -139,6 +139,9 @@ object RoverSessionRepository {
   private val _baseMapLayer = MutableStateFlow(BaseMapLayer.SATELLITE)
   val baseMapLayer: StateFlow<BaseMapLayer> = _baseMapLayer.asStateFlow()
 
+  private val _navMapBgEnabled = MutableStateFlow(false)
+  val navMapBgEnabled: StateFlow<Boolean> = _navMapBgEnabled.asStateFlow()
+
   private val _mbTilesName = MutableStateFlow<String?>(null)
   val mbTilesName: StateFlow<String?> = _mbTilesName.asStateFlow()
 
@@ -291,6 +294,10 @@ object RoverSessionRepository {
 
   fun setBaseMapLayer(layer: BaseMapLayer) {
     _baseMapLayer.value = layer
+  }
+
+  fun setNavMapBgEnabled(enabled: Boolean) {
+    _navMapBgEnabled.value = enabled
   }
 
   fun setUseImperialUnits(imperial: Boolean) {
