@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -365,9 +364,9 @@ fun SettingsScreen() {
           colors = switchColors
         )
       }
-      Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ScrollableActionRow(
+        edgeBgColor = Color(0xFF151E29),
+        horizontalSpacing = 8.dp
       ) {
         OutlinedButton(
           onClick = {
@@ -549,12 +548,9 @@ fun SettingsScreen() {
         }
       }
 
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+      ScrollableActionRow(
+        edgeBgColor = Color(0xFF151E29),
+        horizontalSpacing = 6.dp
       ) {
         SettingsDropdownButton(
           label = "Display",

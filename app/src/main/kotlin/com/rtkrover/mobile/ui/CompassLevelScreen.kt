@@ -3,7 +3,6 @@ package com.rtkrover.mobile.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -256,11 +255,9 @@ fun CompassLevelScreen() {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Level & Magnetometer Calibration (0x89)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF151E29),
+          horizontalSpacing = 8.dp
         ) {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("tare") },

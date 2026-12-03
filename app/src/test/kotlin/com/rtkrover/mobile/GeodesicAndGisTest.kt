@@ -4,6 +4,8 @@ import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.ui.NavMapCameraStabilizer
+import com.rtkrover.mobile.ui.NavPositionSmoother
 import com.rtkrover.mobile.ui.VerticalLegKind
 import com.rtkrover.mobile.ui.computeNavTrueScaleFrame
 import com.rtkrover.mobile.ui.planLineSegmentLabels
@@ -227,5 +229,130 @@ class GeodesicAndGisTest {
         assertTrue("Y=$y out of bounds [$padTop, $padBot]", y >= padTop - 0.5f && y <= padBot + 0.5f)
       }
     }
+  }
+
+  @Test
+  fun navPositionSmootherSuppressesMicroJitterAndTracksWalking() {
+    val smoother = NavPositionSmoother()
+    val s0 = smoother.update(
+      targetKey = "P1->P2",
+      rawStationM = 20.0,
+      rawOffsetM = 1.0,
+      rawDNorthM = 40.0f,
+      rawDEastM = -1.0f,
+      rawHdgDeg = 359.0f,
+      fixType = 4
+    )
+    assertEquals(20.0, s0.stationM, 1e-6)
+    assertEquals(1.0, s0.offsetM, 1e-6)
+    assertEquals(359.0f, s0.hdgDeg, 1e-4f)
+
+    // +-2 cm RTK Fix wobble: step is inside 3.5 cm deadband -> damped to <= 0.3 cm
+    val sWobble = smoother.update(
+      targetKey = "P1->P2",
+      rawStationM = 20.02,
+      rawOffsetM = 1.02,
+      rawDNorthM = 39.98f,
+      rawDEastM = -1.02f,
+      rawHdgDeg = 0.5f,
+      fixType = 4
+    )
+    assertTrue(kotlin.math.abs(sWobble.stationM - 20.0) < 0.003)
+    assertTrue(kotlin.math.abs(sWobble.offsetM - 1.0) < 0.003)
+
+    // Walking step (0.8 m forward): passes cleanly > 80% immediately
+    val sWalk = smoother.update(
+      targetKey = "P1->P2",
+      rawStationM = sWobble.stationM + 0.80,
+      rawOffsetM = sWobble.offsetM,
+      rawDNorthM = 39.2f,
+      rawDEastM = -1.0f,
+      rawHdgDeg = 2.0f,
+      fixType = 4
+    )
+    assertTrue(sWalk.stationM - sWobble.stationM > 0.64)
+    // Heading wrap 359 -> 2 moves through 0, never backwards through 180
+    assertTrue("Wrapped heading ${sWalk.hdgDeg} should stay near 0/360", sWalk.hdgDeg < 10f || sWalk.hdgDeg > 350f)
+
+    // Target change snaps immediately
+    val sSnap = smoother.update(
+      targetKey = "P2->P3",
+      rawStationM = 5.0,
+      rawOffsetM = -3.0,
+      rawDNorthM = 10.0f,
+      rawDEastM = 3.0f,
+      rawHdgDeg = 90.0f,
+      fixType = 4
+    )
+    assertEquals(5.0, sSnap.stationM, 1e-6)
+    assertEquals(-3.0, sSnap.offsetM, 1e-6)
+    assertEquals(90.0f, sSnap.hdgDeg, 1e-4f)
+  }
+
+  @Test
+  fun navMapCameraStabilizerLocksMapUnderStandingWobbleAndReframesOnWalk() {
+    val stabilizer = NavMapCameraStabilizer()
+    val w = 1000f
+    val padSide = 80f
+    val padTop = 90f
+    val padBot = 780f
+
+    val f0 = stabilizer.resolveFrame(
+      cameraKey = "P1->P2|1000x780|true",
+      lenM = 61.0,
+      stationM = 20.0,
+      offsetM = 8.0,
+      canvasW = w,
+      padSideX = padSide,
+      padTopY = padTop,
+      padBotY = padBot
+    )
+
+    // Standing +-5 cm wobble keeps camera zoom, lineX, yA, and yB bit-for-bit frozen
+    val fWobble = stabilizer.resolveFrame(
+      cameraKey = "P1->P2|1000x780|true",
+      lenM = 61.0,
+      stationM = 20.05,
+      offsetM = 8.05,
+      canvasW = w,
+      padSideX = padSide,
+      padTopY = padTop,
+      padBotY = padBot
+    )
+    assertEquals(f0.pxPerM, fWobble.pxPerM, 0f)
+    assertEquals(f0.lineX, fWobble.lineX, 0f)
+    assertEquals(f0.yA, fWobble.yA, 0f)
+    assertEquals(f0.yB, fWobble.yB, 0f)
+    assertTrue(fWobble.rx != f0.rx && fWobble.ry != f0.ry)
+
+    // Walking far off-line triggers smooth zoom-out ease while keeping R in view
+    var fWalk = fWobble
+    repeat(20) {
+      fWalk = stabilizer.resolveFrame(
+        cameraKey = "P1->P2|1000x780|true",
+        lenM = 61.0,
+        stationM = 20.0,
+        offsetM = 95.0,
+        canvasW = w,
+        padSideX = padSide,
+        padTopY = padTop,
+        padBotY = padBot
+      )
+    }
+    assertTrue(fWalk.pxPerM < f0.pxPerM)
+    assertTrue(fWalk.rx >= 0f && fWalk.rx <= w)
+
+    // Target change snaps immediately
+    val fNew = stabilizer.resolveFrame(
+      cameraKey = "P2->P3|1000x780|true",
+      lenM = 90.0,
+      stationM = 45.0,
+      offsetM = 2.0,
+      canvasW = w,
+      padSideX = padSide,
+      padTopY = padTop,
+      padBotY = padBot
+    )
+    assertTrue(fNew.pxPerM != fWalk.pxPerM)
   }
 }

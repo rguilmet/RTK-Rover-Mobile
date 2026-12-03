@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.4] - 2026-12-03
+### Added & Changed
+- **NAV Anti-Jitter Filtering & Map Camera Lock (`GuidanceScreen.kt`):**
+  - Added `NavPositionSmoother` to filter sub-decimeter stationary GNSS/compass wobble (e.g., at high zoom on shorter lines) while passing walking motion through promptly with minimal lag.
+  - Added `NavMapCameraStabilizer` with viewport & zoom-drift hysteresis so the `MAP` background tiles and `A`/`B` line lock rock-steady while standing still, and smoothly pan/zoom only when `R` approaches the viewport margin.
+- **Horizontally Scrollable Action Row Indicators (`ScrollableActionRow.kt`):**
+  - Added reusable `ScrollableActionRow` across `Guide`, `Map`, `Pins`, `Level`, `Setup`, and `ControlFieldBook` screens to render subtle clickable `<` / `>` gradient edge indicators whenever off-screen buttons or chips are available.
+
 ## [v0.5.3] - 2026-12-03
 ### Changed
 - **NAV (`Guide`) Plain `A`/`B` Labels & 1-Tap Oriented Background Map (`GuidanceScreen.kt`):**

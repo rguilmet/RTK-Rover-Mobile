@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -441,6 +440,176 @@ private fun DrawScope.drawBarbedArrow(
   drawLine(color = color, start = tip, end = wingR, strokeWidth = strokeWidth)
 }
 
+internal data class SmoothedNavSample(
+  val stationM: Double,
+  val offsetM: Double,
+  val dNorthM: Float,
+  val dEastM: Float,
+  val hdgDeg: Float
+)
+
+/**
+ * Adaptive RTK display smoother: damps sub-decimeter stationary GNSS/compass wobble
+ * so close-in map tiles and R markers stay rock-steady, while passing walking motion
+ * (~> 0.4 m steps) through cleanly with minimal lag.
+ */
+internal class NavPositionSmoother {
+  private var initialized = false
+  private var lastTargetKey = ""
+  private var stationM = 0.0
+  private var offsetM = 0.0
+  private var dNorthM = 0f
+  private var dEastM = 0f
+  private var hdgDeg = 0f
+
+  fun update(
+    targetKey: String,
+    rawStationM: Double,
+    rawOffsetM: Double,
+    rawDNorthM: Float,
+    rawDEastM: Float,
+    rawHdgDeg: Float,
+    fixType: Int
+  ): SmoothedNavSample {
+    if (!initialized || targetKey != lastTargetKey) {
+      stationM = rawStationM
+      offsetM = rawOffsetM
+      dNorthM = rawDNorthM
+      dEastM = rawDEastM
+      hdgDeg = ((rawHdgDeg % 360f) + 360f) % 360f
+      lastTargetKey = targetKey
+      initialized = true
+    } else {
+      val deadbandM = when (fixType) {
+        4 -> 0.035
+        5 -> 0.12
+        else -> 0.25
+      }
+      val stepM = hypot(rawStationM - stationM, rawOffsetM - offsetM)
+      val alphaPos = when {
+        stepM <= deadbandM -> 0.05
+        stepM < 0.40 -> 0.20 + ((stepM - deadbandM) / (0.40 - deadbandM)).coerceIn(0.0, 1.0) * 0.50
+        else -> 0.85
+      }
+      stationM += (rawStationM - stationM) * alphaPos
+      offsetM += (rawOffsetM - offsetM) * alphaPos
+      dNorthM += ((rawDNorthM - dNorthM) * alphaPos).toFloat()
+      dEastM += ((rawDEastM - dEastM) * alphaPos).toFloat()
+
+      val dHdg = normalizeSignedDeg((rawHdgDeg - hdgDeg).toDouble())
+      val alphaHdg = when {
+        abs(dHdg) <= 2.0 -> 0.08
+        abs(dHdg) < 12.0 -> 0.35
+        else -> 0.80
+      }
+      hdgDeg = ((((hdgDeg + dHdg * alphaHdg) % 360.0) + 360.0) % 360.0).toFloat()
+    }
+    return SmoothedNavSample(
+      stationM = stationM,
+      offsetM = offsetM,
+      dNorthM = dNorthM,
+      dEastM = dEastM,
+      hdgDeg = hdgDeg
+    )
+  }
+}
+
+/**
+ * Hysteresis-locked 1:1 NAV MAP camera framing. Freezes pan & zoom (100% static map tiles
+ * and line position) while A, B, and R remain comfortably inside padded viewport bounds,
+ * and eases smoothly only when R walks near the edge or ideal zoom drifts outside [0.80, 1.25].
+ */
+internal class NavMapCameraStabilizer {
+  private var locked = false
+  private var lastKey = ""
+  private var camPxPerM = 1.0
+  private var camXMidM = 0.0
+  private var camYMidM = 0.0
+
+  fun resolveFrame(
+    cameraKey: String,
+    lenM: Double,
+    stationM: Double,
+    offsetM: Double,
+    canvasW: Float,
+    padSideX: Float,
+    padTopY: Float,
+    padBotY: Float
+  ): NavTrueScaleFrame {
+    val usableH = (padBotY - padTopY).coerceAtLeast(10f)
+    val usableW = (canvasW - 2f * padSideX).coerceAtLeast(10f)
+
+    val yMin = minOf(0.0, minOf(lenM, stationM))
+    val yMax = maxOf(lenM, stationM)
+    val xMin = minOf(0.0, offsetM)
+    val xMax = maxOf(0.0, offsetM)
+
+    val idealYMidM = (yMin + yMax) * 0.5
+    val idealXMidM = (xMin + xMax) * 0.5
+    val idealPxPerM = minOf(
+      usableH / maxOf((yMax - yMin) * 1.12, 1.0),
+      usableW / maxOf((xMax - xMin) * 1.12, 1.0)
+    )
+
+    if (!locked || cameraKey != lastKey) {
+      camPxPerM = idealPxPerM
+      camXMidM = idealXMidM
+      camYMidM = idealYMidM
+      lastKey = cameraKey
+      locked = true
+    } else {
+      val centerX = canvasW * 0.5f
+      val centerY = (padTopY + padBotY) * 0.5f
+      val projLineX = (centerX - camXMidM * camPxPerM).toFloat()
+      val projRx = (projLineX + offsetM * camPxPerM).toFloat()
+      val projYA = (centerY + (camYMidM - 0.0) * camPxPerM).toFloat()
+      val projYB = (centerY + (camYMidM - lenM) * camPxPerM).toFloat()
+      val projRy = (centerY + (camYMidM - stationM) * camPxPerM).toFloat()
+
+      val minXBound = padSideX * 0.65f
+      val maxXBound = canvasW - padSideX * 0.65f
+      val minYBound = padTopY * 0.70f
+      val maxYBound = padBotY + 12f
+
+      val outOfBounds = projLineX < minXBound || projLineX > maxXBound ||
+        projRx < minXBound || projRx > maxXBound ||
+        projYA < minYBound || projYA > maxYBound ||
+        projYB < minYBound || projYB > maxYBound ||
+        projRy < minYBound || projRy > maxYBound
+
+      val ratio = idealPxPerM / camPxPerM.coerceAtLeast(1e-6)
+      val zoomDrift = ratio < 0.80 || ratio > 1.25
+
+      if (outOfBounds || zoomDrift) {
+        val ease = 0.18
+        camPxPerM += (idealPxPerM - camPxPerM) * ease
+        camXMidM += (idealXMidM - camXMidM) * ease
+        camYMidM += (idealYMidM - camYMidM) * ease
+      }
+    }
+
+    val pxPerM = camPxPerM.toFloat()
+    val centerX = canvasW * 0.5f
+    val centerY = (padTopY + padBotY) * 0.5f
+    val lineX = (centerX - camXMidM * camPxPerM).toFloat()
+    val yA = (centerY + (camYMidM - 0.0) * camPxPerM).toFloat()
+    val yB = (centerY + (camYMidM - lenM) * camPxPerM).toFloat()
+    val yFoot = (centerY + (camYMidM - stationM) * camPxPerM).toFloat()
+    val rx = (lineX + offsetM * camPxPerM).toFloat()
+    val ry = yFoot
+
+    return NavTrueScaleFrame(
+      pxPerM = pxPerM,
+      lineX = lineX,
+      yA = yA,
+      yB = yB,
+      yFoot = yFoot,
+      rx = rx,
+      ry = ry
+    )
+  }
+}
+
 @Composable
 fun GuidanceScreen() {
   val context = LocalContext.current
@@ -463,6 +632,20 @@ fun GuidanceScreen() {
   val target = guidance.activeTarget
   val tgtGuide = guidance.targetGuidance
   val lineGuide = guidance.lineStakeout
+
+  val smoother = remember { NavPositionSmoother() }
+  val camStabilizer = remember { NavMapCameraStabilizer() }
+  val targetKey = "${target.labelA}|${target.labelB}|${target.fromHere}|${target.pointA?.latitude}|${target.pointA?.longitude}|${target.pointB?.latitude}|${target.pointB?.longitude}"
+  val smoothed = smoother.update(
+    targetKey = targetKey,
+    rawStationM = lineGuide?.stationM ?: ((lineGuide?.totalLengthM ?: 10.0) * 0.5),
+    rawOffsetM = lineGuide?.offsetM ?: 0.0,
+    rawDNorthM = tgtGuide?.dNorthM ?: 0f,
+    rawDEastM = tgtGuide?.dEastM ?: 0f,
+    rawHdgDeg = telem?.trueHdgDeg ?: 0f,
+    fixType = telem?.fixType ?: 0
+  )
+
   val btnPad = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
   val tonalColors = ButtonDefaults.filledTonalButtonColors(
     containerColor = Color(0xFF1E3A5F),
@@ -568,15 +751,15 @@ fun GuidanceScreen() {
               drawContext.canvas.nativeCanvas.drawText("A", ax + 9.dp.toPx(), ay + 4.dp.toPx(), markerPaint)
             }
 
-            // Plot rover R relative to target B at center (north-up)
-            val dE = -tgtGuide.dEastM
-            val dN = -tgtGuide.dNorthM
+            // Plot rover R relative to target B at center (north-up, display-smoothed)
+            val dE = -smoothed.dEastM
+            val dN = -smoothed.dNorthM
             val rx = (c.x + dE * pxPerM).coerceIn(c.x - maxR, c.x + maxR)
             val ry = (c.y - dN * pxPerM).coerceIn(c.y - maxR, c.y + maxR)
             drawLine(Color(0xFF00E5FF), Offset(rx, ry), c, strokeWidth = 2.dp.toPx())
 
             // Barbed heading arrow aligned to true north
-            val hdgDeg = telem?.trueHdgDeg ?: 0f
+            val hdgDeg = smoothed.hdgDeg
             val hdgValid = telem?.hdgValid ?: false
             val arrowColor = headingAlignColor(hdgDeg, tgtGuide.bearingDeg, hdgValid)
             drawBarbedArrow(
@@ -666,6 +849,8 @@ fun GuidanceScreen() {
             val lenM = maxOf(lineGuide?.totalLengthM ?: 10.0, 0.1)
             val stationM = lineGuide?.stationM ?: (lenM * 0.5)
             val remainingM = lineGuide?.remainingM ?: (lenM - stationM)
+            val dispStationM = if (lineGuide != null && lineGuide.valid) smoothed.stationM else lenM * 0.5
+            val dispOffsetM = if (lineGuide != null && lineGuide.valid) smoothed.offsetM else 0.0
             val mapPivotPt = target.pointA ?: target.pointB
             val useTrueScaleMap = navMapBg && mapPivotPt != null && lineGuide != null && lineGuide.valid
 
@@ -676,10 +861,12 @@ fun GuidanceScreen() {
             val rx: Float
             val ry: Float
             if (useTrueScaleMap) {
-              val frame = computeNavTrueScaleFrame(
+              val camKey = "$targetKey|${size.width.roundToInt()}x${padBotY.roundToInt()}|$navMapBg"
+              val frame = camStabilizer.resolveFrame(
+                cameraKey = camKey,
                 lenM = lenM,
-                stationM = stationM,
-                offsetM = offsetM,
+                stationM = dispStationM,
+                offsetM = dispOffsetM,
                 canvasW = size.width,
                 padSideX = 32.dp.toPx(),
                 padTopY = padTopY,
@@ -730,16 +917,16 @@ fun GuidanceScreen() {
               drawLine(Color(0xFF334155), Offset(midX - maxHalfW, padTopY), Offset(midX - maxHalfW, padBotY), 1.2.dp.toPx())
               drawLine(Color(0xFF334155), Offset(midX + maxHalfW, padTopY), Offset(midX + maxHalfW, padBotY), 1.2.dp.toPx())
 
-              val yMin = minOf(0.0, minOf(lenM, stationM))
-              val yMax = maxOf(lenM, stationM)
+              val yMin = minOf(0.0, minOf(lenM, dispStationM))
+              val yMax = maxOf(lenM, dispStationM)
               val ySpan = (yMax - yMin).coerceAtLeast(0.1)
               fun yForAlong(s: Double): Float = padBotY - ((s - yMin) / ySpan).toFloat() * usableH
 
               lineX = midX
               yA = yForAlong(0.0)
               yB = yForAlong(lenM)
-              yFoot = yForAlong(stationM)
-              val xteNorm = GeodesicNavEngine.logScaleXteNorm(offsetM, dMax)
+              yFoot = yForAlong(dispStationM)
+              val xteNorm = GeodesicNavEngine.logScaleXteNorm(dispOffsetM, dMax)
               rx = lineX + xteNorm * maxHalfW
               ry = yFoot
             }
@@ -753,7 +940,7 @@ fun GuidanceScreen() {
             )
             // Dashed overrun/underrun centerline extension when R is behind A or past B
             val dashExt = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-            if (stationM < 0.0) {
+            if (dispStationM < 0.0) {
               drawLine(
                 color = Color(0xFF38BDF8),
                 start = Offset(lineX, yA),
@@ -761,7 +948,7 @@ fun GuidanceScreen() {
                 strokeWidth = 2.dp.toPx(),
                 pathEffect = dashExt
               )
-            } else if (stationM > lenM) {
+            } else if (dispStationM > lenM) {
               drawLine(
                 color = Color(0xFF38BDF8),
                 start = Offset(lineX, yB),
@@ -772,7 +959,7 @@ fun GuidanceScreen() {
             }
 
             // 3. Plot Rover R + Perpendicular Tie R->Foot + Hypotenuse R->B
-            val onLine = abs(offsetM) < 0.05
+            val onLine = abs(dispOffsetM) < 0.05
             val tieColor = if (onLine) Color(0xFF00FF7F) else Color(0xFFFFB300)
 
             drawLine(tieColor, Offset(rx, ry), Offset(lineX, yFoot), strokeWidth = 2.2.dp.toPx())
@@ -787,7 +974,7 @@ fun GuidanceScreen() {
             )
 
             // Color-coded barbed heading vector rotated into line frame (A->B = UP)
-            val hdgDeg = telem?.trueHdgDeg ?: 0f
+            val hdgDeg = smoothed.hdgDeg
             val lineBrg = lineGuide?.lineBearingDeg ?: 0f
             val relHdgRad = ((hdgDeg - lineBrg) * PI / 180.0)
             val arrowCol = headingAlignColor(hdgDeg, tgtGuide?.bearingDeg ?: lineBrg, telem?.hdgValid ?: false)
@@ -1089,11 +1276,9 @@ fun GuidanceScreen() {
           )
         }
 
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF151E29),
+          horizontalSpacing = 6.dp
         ) {
           if (navMapBg) {
             Button(

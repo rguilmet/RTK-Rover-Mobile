@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -601,11 +599,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
             if (wp.notes.isNotBlank()) {
               Text(wp.notes, color = Color(0xFFD1D5DB), style = MaterialTheme.typography.bodySmall)
             }
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ScrollableActionRow(
+              edgeBgColor = Color(0xFF18202B),
+              horizontalSpacing = 6.dp
             ) {
               Button(
                 onClick = {
@@ -699,11 +695,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
               softWrap = false,
               overflow = TextOverflow.Ellipsis
             )
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ScrollableActionRow(
+              edgeBgColor = Color(0xFF18202B),
+              horizontalSpacing = 6.dp
             ) {
               Button(
                 onClick = {
@@ -791,12 +785,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         )
         val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
 
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF111827),
+          horizontalSpacing = 6.dp
         ) {
           for (l in BaseMapLayer.entries) {
             val lbl = when {
@@ -821,11 +812,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           }
         }
 
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF111827),
+          horizontalSpacing = 6.dp
         ) {
           FilledTonalButton(
             onClick = { RoverSessionRepository.pullActiveCsvFromRover() },
@@ -946,9 +935,9 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         }
 
         if (showExportMenu) {
-          Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ScrollableActionRow(
+            edgeBgColor = Color(0xFF111827),
+            horizontalSpacing = 6.dp
           ) {
             for (fmt in PendingExportFormat.entries) {
               FilledTonalButton(

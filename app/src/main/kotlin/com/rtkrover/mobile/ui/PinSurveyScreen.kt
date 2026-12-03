@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -356,11 +355,9 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             }
           }
 
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ScrollableActionRow(
+            edgeBgColor = Color(0xFF151E29),
+            horizontalSpacing = 6.dp
           ) {
             OutlinedButton(
               onClick = { RoverSessionRepository.pullSurveyPinsFromRover() },
@@ -647,11 +644,9 @@ fun PinSurveyScreen(onOpenMapTab: () -> Unit) {
             ) { Text("+ Add Live Pt", maxLines = 1, softWrap = false) }
           }
 
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ScrollableActionRow(
+            edgeBgColor = Color(0xFF151E29),
+            horizontalSpacing = 6.dp
           ) {
             FilledTonalButton(
               onClick = {

@@ -3,7 +3,6 @@ package com.rtkrover.mobile.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -164,9 +163,9 @@ fun ControlFieldBookScreen() {
           overflow = TextOverflow.Ellipsis
         )
 
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF151E29),
+          horizontalSpacing = 6.dp
         ) {
           listOf(4800 to "4.8k", 9600 to "9.6k", 19200 to "19.2k").forEach { (bps, lbl) ->
             FilterChip(
@@ -190,11 +189,9 @@ fun ControlFieldBookScreen() {
           }
         }
 
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF151E29),
+          horizontalSpacing = 6.dp
         ) {
           Button(
             onClick = { RoverSessionRepository.setRouteRecording(!recActive) },
@@ -269,9 +266,9 @@ fun ControlFieldBookScreen() {
           drawCircle(bubbleCol, radius = 12f, center = Offset(bx, by))
         }
 
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ScrollableActionRow(
+          edgeBgColor = Color(0xFF151E29),
+          horizontalSpacing = 6.dp
         ) {
           FilledTonalButton(
             onClick = { RoverSessionRepository.triggerSensorCal("tare") },
