@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.5.13] - 2026-12-03
+### Changed
+- **Unified `ON`/`OFF` Toggle Buttons Across `Setup` (`SettingsScreen.kt`):**
+  - Replaced all 5 Material `Switch` sliders (`WakeLock`, `Screen On`, `Lever Arm`, `TTS Voice`, `Geiger L/R`) and `Phone Audio` with uniform rounded-rectangle `StateToggleButton`s matching `IMU` / `TELEM` (`ON` Emerald `#107C41`, `OFF` Slate-Blue `#1E3A5F`).
+- **Split `PIN` & `WP` Tabs (`PinSurveyScreen.kt`, `WaypointFilesScreen.kt`, `RoverAppShell.kt`):**
+  - Split the dual-mode `PIN` tab into dedicated `PIN` (`Pins` -> `QC Pin Survey`) and `WP` (`Waypoints` -> `Waypoint Files`) tabs in a 6-tab bottom bar, freeing vertical space on both screens and removing the extra segmented switcher.
+
 ## [v0.5.12] - 2026-12-03
 ### Changed
 - **Header Space & `Setup` Tab Layout Polish (`RoverStatusHeader.kt`, `SettingsScreen.kt`):**

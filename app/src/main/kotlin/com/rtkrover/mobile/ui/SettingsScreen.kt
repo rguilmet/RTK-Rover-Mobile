@@ -31,8 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -206,12 +204,38 @@ fun SettingsScreen() {
     unfocusedBorderColor = Color(0xFF64748B),
     cursorColor = Color(0xFF38BDF8)
   )
-  val switchColors = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
-    checkedTrackColor = Color(0xFF0284C7),
-    uncheckedThumbColor = Color(0xFFCBD5E1),
-    uncheckedTrackColor = Color(0xFF334155)
-  )
+
+  @Composable
+  fun StateToggleButton(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+  ) {
+    Button(
+      onClick = onClick,
+      enabled = enabled,
+      shape = RoverButtonShape,
+      colors = ButtonDefaults.buttonColors(
+        containerColor = if (active) Color(0xFF107C41) else Color(0xFF1E3A5F),
+        contentColor = Color.White,
+        disabledContainerColor = Color(0xFF243447),
+        disabledContentColor = Color(0xFFCBD5E1)
+      ),
+      contentPadding = if (compact) PaddingValues(horizontal = 4.dp, vertical = 6.dp) else btnPad,
+      modifier = modifier
+    ) {
+      Text(
+        text = "$label: ${if (active) "ON" else "OFF"}",
+        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+  }
 
   val perms = remember { settingsRequiredPerms() }
   var hasAllPerms by remember {
@@ -341,26 +365,20 @@ fun SettingsScreen() {
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text("Keep Foreground WakeLock", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-        Switch(
-          checked = wakeLockOn,
-          onCheckedChange = { RoverSessionRepository.setWakeLockEnabled(it) },
-          colors = switchColors
+        StateToggleButton(
+          label = "WakeLock",
+          active = wakeLockOn,
+          onClick = { RoverSessionRepository.setWakeLockEnabled(!wakeLockOn) },
+          modifier = Modifier.weight(1f)
         )
-      }
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text("Keep Screen On (While Active)", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-        Switch(
-          checked = keepScreenOn,
-          onCheckedChange = { RoverSessionRepository.setKeepScreenOn(it) },
-          colors = switchColors
+        StateToggleButton(
+          label = "Screen On",
+          active = keepScreenOn,
+          onClick = { RoverSessionRepository.setKeepScreenOn(!keepScreenOn) },
+          modifier = Modifier.weight(1f)
         )
       }
       Row(
@@ -591,41 +609,57 @@ fun SettingsScreen() {
       expanded = loggingExpanded,
       onToggle = { loggingExpanded = !loggingExpanded }
     ) {
-      val logBtnPad = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-      @Composable
-      fun RoverLogToggleButton(label: String, key: String, active: Boolean, modifier: Modifier) {
-        Button(
-          onClick = { RoverSessionRepository.updateRoverConfigSetting(key, !active) },
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StateToggleButton(
+          label = "SERIAL",
+          active = serialOn,
           enabled = isConnected,
-          shape = RoverButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) Color(0xFF107C41) else Color(0xFF1E3A5F),
-            contentColor = Color.White,
-            disabledContainerColor = Color(0xFF243447),
-            disabledContentColor = Color(0xFFCBD5E1)
-          ),
-          contentPadding = logBtnPad,
-          modifier = modifier
-        ) {
-          Text(
-            text = "$label: ${if (active) "ON" else "OFF"}",
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
-      }
-
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RoverLogToggleButton("SERIAL", "enable_serial_logging", serialOn, Modifier.weight(1f))
-        RoverLogToggleButton("NMEA", "enable_nmea_logging", nmeaOn, Modifier.weight(1f))
-        RoverLogToggleButton("RTCM", "enable_rtcm_logging", rtcmLogOn, Modifier.weight(1f))
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_serial_logging", !serialOn) },
+          modifier = Modifier.weight(1f)
+        )
+        StateToggleButton(
+          label = "NMEA",
+          active = nmeaOn,
+          enabled = isConnected,
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_nmea_logging", !nmeaOn) },
+          modifier = Modifier.weight(1f)
+        )
+        StateToggleButton(
+          label = "RTCM",
+          active = rtcmLogOn,
+          enabled = isConnected,
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_rtcm_logging", !rtcmLogOn) },
+          modifier = Modifier.weight(1f)
+        )
       }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RoverLogToggleButton("TELEM", "enable_telemetry_logging", telemOn, Modifier.weight(1f))
-        RoverLogToggleButton("IMU", "enable_imu_logging", imuOn, Modifier.weight(1f))
-        RoverLogToggleButton("TOUCH", "enable_touch_logging", touchOn, Modifier.weight(1f))
+        StateToggleButton(
+          label = "TELEM",
+          active = telemOn,
+          enabled = isConnected,
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_telemetry_logging", !telemOn) },
+          modifier = Modifier.weight(1f)
+        )
+        StateToggleButton(
+          label = "IMU",
+          active = imuOn,
+          enabled = isConnected,
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_imu_logging", !imuOn) },
+          modifier = Modifier.weight(1f)
+        )
+        StateToggleButton(
+          label = "TOUCH",
+          active = touchOn,
+          enabled = isConnected,
+          compact = true,
+          onClick = { RoverSessionRepository.updateRoverConfigSetting("enable_touch_logging", !touchOn) },
+          modifier = Modifier.weight(1f)
+        )
       }
       SettingsDropdownButton(
         label = "AUTO Power-Off",
@@ -690,13 +724,15 @@ fun SettingsScreen() {
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("Apply Lever Arm ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-          Switch(checked = applyLevArm, onCheckedChange = { applyLevArm = it }, colors = switchColors)
-        }
+        StateToggleButton(
+          label = "Lever Arm",
+          active = applyLevArm,
+          onClick = { applyLevArm = !applyLevArm },
+          modifier = Modifier.weight(1f)
+        )
         Button(
           onClick = {
             RoverSessionRepository.updatePoleGeometry(
@@ -715,7 +751,8 @@ fun SettingsScreen() {
             disabledContainerColor = Color(0xFF243447),
             disabledContentColor = Color(0xFFCBD5E1)
           ),
-          contentPadding = btnPad
+          contentPadding = btnPad,
+          modifier = Modifier.weight(1f)
         ) { Text("Sync to Rover", maxLines = 1, softWrap = false) }
       }
     }
@@ -731,14 +768,14 @@ fun SettingsScreen() {
         onClick = { RoverSessionRepository.setPhoneAudioEnabled(!phoneAudio) },
         shape = RoverButtonShape,
         colors = ButtonDefaults.buttonColors(
-          containerColor = if (phoneAudio) Color(0xFF0E8A4E) else Color(0xFF334155),
+          containerColor = if (phoneAudio) Color(0xFF107C41) else Color(0xFF1E3A5F),
           contentColor = Color.White
         ),
         contentPadding = btnPad,
         modifier = Modifier.fillMaxWidth()
       ) {
         Text(
-          text = if (phoneAudio) "Phone Audio ON (Rover Muted)" else "Phone Audio OFF",
+          text = if (phoneAudio) "Phone Audio: ON (Rover Muted)" else "Phone Audio: OFF",
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis
@@ -746,25 +783,21 @@ fun SettingsScreen() {
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("TTS Voice ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-          Switch(
-            checked = ttsOn,
-            onCheckedChange = { RoverSessionRepository.setTtsEnabled(it) },
-            colors = switchColors
-          )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("Geiger L/R ", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
-          Switch(
-            checked = geigerOn,
-            onCheckedChange = { RoverSessionRepository.setGeigerEnabled(it) },
-            colors = switchColors
-          )
-        }
+        StateToggleButton(
+          label = "TTS Voice",
+          active = ttsOn,
+          onClick = { RoverSessionRepository.setTtsEnabled(!ttsOn) },
+          modifier = Modifier.weight(1f)
+        )
+        StateToggleButton(
+          label = "Geiger L/R",
+          active = geigerOn,
+          onClick = { RoverSessionRepository.setGeigerEnabled(!geigerOn) },
+          modifier = Modifier.weight(1f)
+        )
       }
     }
 

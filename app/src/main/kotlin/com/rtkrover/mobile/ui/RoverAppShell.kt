@@ -68,7 +68,7 @@ fun RoverAppShell() {
   val appVersion = remember(context) {
     runCatching {
       context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "0.5.12"
+    }.getOrNull() ?: "0.5.13"
   }
 
   val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
@@ -86,6 +86,7 @@ fun RoverAppShell() {
     "GIS" to "Map",
     "NAV" to "Guide",
     "PIN" to "Pins",
+    "WP" to "Waypoints",
     "CMP" to "Level"
   )
 
@@ -93,7 +94,8 @@ fun RoverAppShell() {
     0 -> "Settings & Link"
     1 -> "Parcel GIS Map"
     2 -> "Unified Stakeout"
-    3 -> "Survey & WP Files"
+    3 -> "QC Pin Survey"
+    4 -> "Waypoint Files"
     else -> "Compass & Level"
   }
 
@@ -152,12 +154,13 @@ fun RoverAppShell() {
         0 -> SettingsScreen()
         1 -> MapParcelScreen(onOpenGuideTab = { selectedTab = 2 })
         2 -> GuidanceScreen()
-        3 -> PinSurveyScreen(onOpenMapTab = { selectedTab = 1 })
+        3 -> PinSurveyScreen()
+        4 -> WaypointFilesScreen(onOpenMapTab = { selectedTab = 1 })
         else -> CompassLevelScreen()
       }
     }
 
-    // 3. Compact 5-Tab Bottom Navigation Bar (Gear Settings, Map, Guide, Pins, Compass/Level)
+    // 3. Compact 6-Tab Bottom Navigation Bar (Setup, Map, Guide, Pins, Waypoints, Level)
     HorizontalDivider(color = Color(0xFF1E293B))
     Surface(
       color = Color(0xFF0D141D),
