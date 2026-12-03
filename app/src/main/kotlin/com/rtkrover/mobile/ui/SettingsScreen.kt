@@ -1,11 +1,7 @@
 package com.rtkrover.mobile.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
-import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,8 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
-import com.rtkrover.mobile.MainActivity
-import com.rtkrover.mobile.R
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverCompanionService
 import com.rtkrover.mobile.service.RoverSessionRepository
@@ -260,7 +254,6 @@ fun SettingsScreen() {
   }
 
   val t = telem
-  val recActive = (inst.runtime["rec_active"] as? Boolean) ?: (t?.recActive ?: false)
   val activeRateBps = ((t?.airRateKbps ?: 19.2f) * 1000f).toInt()
   val rateLabel = when {
     kotlin.math.abs(activeRateBps - 4800) < 500 -> "4.8k"
@@ -372,10 +365,9 @@ fun SettingsScreen() {
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text("Display & Rover Units", color = Color(0xFFE2E8F0), style = MaterialTheme.typography.bodySmall)
         Button(
           onClick = { RoverSessionRepository.setUseImperialUnits(!useImperial) },
           shape = RoverButtonShape,
@@ -383,7 +375,8 @@ fun SettingsScreen() {
             containerColor = if (useImperial) Color(0xFFD97706) else Color(0xFF0284C7),
             contentColor = Color.White
           ),
-          contentPadding = btnPad
+          contentPadding = btnPad,
+          modifier = Modifier.weight(1f)
         ) {
           Text(
             text = if (useImperial) "IMP (ft / in)" else "SI (m / cm)",
@@ -391,43 +384,14 @@ fun SettingsScreen() {
             softWrap = false
           )
         }
-      }
-      ScrollableActionRow(
-        edgeBgColor = Color(0xFF151E29),
-        horizontalSpacing = 8.dp
-      ) {
-        OutlinedButton(
-          onClick = {
-            val sm = context.getSystemService(ShortcutManager::class.java)
-            if (sm != null && sm.isRequestPinShortcutSupported) {
-              val launchIntent = Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_MAIN
-              }
-              val pinInfo = ShortcutInfo.Builder(context, "rtk_rover_home")
-                .setShortLabel("RTK Rover")
-                .setLongLabel("RTK Rover Mobile")
-                .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
-                .setIntent(launchIntent)
-                .build()
-              sm.requestPinShortcut(pinInfo, null)
-              RoverSessionRepository.appendLog("APP", "Requested Home Screen shortcut pin")
-            } else {
-              RoverSessionRepository.appendLog("APP", "Launcher does not support pinning; find 'RTK Rover' in App Drawer")
-            }
-          },
-          shape = RoverButtonShape,
-          colors = outlinedColors,
-          border = btnBorder,
-          contentPadding = btnPad
-        ) { Text("Add Home Shortcut", maxLines = 1, softWrap = false) }
-
         OutlinedButton(
           onClick = { RoverSessionRepository.requestSnapshotAndHealth() },
           enabled = isConnected,
           shape = RoverButtonShape,
           colors = outlinedColors,
           border = btnBorder,
-          contentPadding = btnPad
+          contentPadding = btnPad,
+          modifier = Modifier.weight(1f)
         ) { Text("Snap + Health", maxLines = 1, softWrap = false) }
       }
     }
@@ -576,15 +540,16 @@ fun SettingsScreen() {
         }
       }
 
-      ScrollableActionRow(
-        edgeBgColor = Color(0xFF151E29),
-        horizontalSpacing = 6.dp
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
         SettingsDropdownButton(
           label = "Display",
           valueText = inst.controlMode.wireValue,
           enabled = isConnected,
-          modifier = Modifier.width(160.dp)
+          modifier = Modifier.weight(1f)
         ) { dismiss ->
           listOf(
             FicControlMode.STANDALONE to "Standalone",
@@ -600,19 +565,6 @@ fun SettingsScreen() {
             )
           }
         }
-
-        Button(
-          onClick = { RoverSessionRepository.setRouteRecording(!recActive) },
-          enabled = isConnected,
-          shape = RoverButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = if (recActive) Color(0xFFB91C1C) else Color(0xFF0E6E3E),
-            contentColor = Color.White,
-            disabledContainerColor = Color(0xFF243447),
-            disabledContentColor = Color(0xFFCBD5E1)
-          ),
-          contentPadding = btnPad
-        ) { Text(if (recActive) "REC: ON" else "REC: OFF", maxLines = 1, softWrap = false) }
 
         FilledTonalButton(
           onClick = { RoverSessionRepository.requestScreenshot() },
@@ -639,6 +591,7 @@ fun SettingsScreen() {
       expanded = loggingExpanded,
       onToggle = { loggingExpanded = !loggingExpanded }
     ) {
+      val logBtnPad = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
       @Composable
       fun RoverLogToggleButton(label: String, key: String, active: Boolean, modifier: Modifier) {
         Button(
@@ -651,11 +604,12 @@ fun SettingsScreen() {
             disabledContainerColor = Color(0xFF243447),
             disabledContentColor = Color(0xFFCBD5E1)
           ),
-          contentPadding = btnPad,
+          contentPadding = logBtnPad,
           modifier = modifier
         ) {
           Text(
             text = "$label: ${if (active) "ON" else "OFF"}",
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -663,15 +617,13 @@ fun SettingsScreen() {
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         RoverLogToggleButton("SERIAL", "enable_serial_logging", serialOn, Modifier.weight(1f))
         RoverLogToggleButton("NMEA", "enable_nmea_logging", nmeaOn, Modifier.weight(1f))
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RoverLogToggleButton("RTCM", "enable_rtcm_logging", rtcmLogOn, Modifier.weight(1f))
-        RoverLogToggleButton("TELEM", "enable_telemetry_logging", telemOn, Modifier.weight(1f))
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        RoverLogToggleButton("TELEM", "enable_telemetry_logging", telemOn, Modifier.weight(1f))
         RoverLogToggleButton("IMU", "enable_imu_logging", imuOn, Modifier.weight(1f))
         RoverLogToggleButton("TOUCH", "enable_touch_logging", touchOn, Modifier.weight(1f))
       }

@@ -121,7 +121,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       .padding(horizontal = 8.dp, vertical = 2.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp)
   ) {
-    // Row 1: ANT1 Master fix, BLE, MSV, +/-hAcc, LoRa dBm / NTRIP / NO CORR, Rover batt + V
+    // Row 1: ANT1 Master fix, MSV, +/-hAcc, LoRa dBm / NTRIP / NO CORR, Rover batt + V
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -130,11 +130,6 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       HeaderBadge(
         text = t?.fixLabel ?: if (bleState.phase == FicConnectionPhase.CONNECTED) "NO FIX" else "OFFLINE",
         bg = masterColor,
-        hPad = 5.dp
-      )
-      HeaderBadge(
-        text = if (bleState.phase == FicConnectionPhase.CONNECTED) "BLE" else "NO BLE",
-        bg = bleColor,
         hPad = 5.dp
       )
 
@@ -213,13 +208,19 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       }
     }
 
-    // Row 3: Live Ground Tip Coordinates & Height (persistent across all tabs)
+    // Row 3: BLE Link badge + Live Ground Tip Coordinates & Height (persistent across all tabs)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       val posTel = t?.takeIf { abs(it.tipLat) > 0.0001 || abs(it.tipLon) > 0.0001 }
+      HeaderBadge(
+        text = if (bleState.phase == FicConnectionPhase.CONNECTED) "BLE" else "NO BLE",
+        bg = bleColor,
+        hPad = 5.dp,
+        vPad = 1.dp
+      )
       HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A), vPad = 1.dp)
       Text(
         text = if (posTel != null) {

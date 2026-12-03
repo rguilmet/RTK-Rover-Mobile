@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.12] - 2026-12-03
+### Changed
+- **Header Space & `Setup` Tab Layout Polish (`RoverStatusHeader.kt`, `SettingsScreen.kt`):**
+  - Moved the `[BLE]` / `[NO BLE]` pill to Row 3 immediately before `[POS]`, freeing horizontal room on Row 1 so `LoRa:-XXdB` displays without ellipsis.
+  - Grouped the `Rover Logging & Power` toggles into two 3-across rows (`SERIAL` / `NMEA` / `RTCM` and `TELEM` / `IMU` / `TOUCH`) matching the Rover touchscreen.
+  - Removed the redundant `REC ON/OFF` button from `Radio, RTCM & Companion Display`, expanding `Display` and right-justifying `Screenshot`.
+  - Consolidated `IMP`/`SI` units directly beside `Snap + Health` in Card 1 and removed the unused `Add Home Shortcut` button and `"Display & Rover Units"` label.
+
 ## [v0.5.11] - 2026-12-03
 ### Fixed
 - **Split FICP `requestSnapshot("all")` Into `settings` + `runtime` (`FicBleClient.kt`):**
