@@ -16,7 +16,8 @@ object RoverProtocol {
   const val MSG_ROVER_POLE_GEOM_SET: Int = 0x8A
   const val MSG_EVT_ROVER_SURVEY_RESULT: Int = 0xA1
 
-  const val TELEM_PAYLOAD_LEN: Int = 83
+  const val TELEM_MIN_PAYLOAD_LEN: Int = 83
+  const val TELEM_PAYLOAD_LEN: Int = 89
 }
 
 data class RoverTelemetry(
@@ -54,7 +55,10 @@ data class RoverTelemetry(
   val surveyPct: Int,
   val sdFlags: Int,
   val magCalPct: Int = 0,
-  val extFlags: Int = 0
+  val extFlags: Int = 0,
+  val magTotalUt: Float = 0f,
+  val magTareOffsetDeg: Float = 0f,
+  val pressureHpa: Float = 0f
 ) {
   val magAnomaly: Boolean get() = (flags and (1 shl 0)) != 0
   val baseValid: Boolean get() = (flags and (1 shl 1)) != 0
@@ -65,6 +69,11 @@ data class RoverTelemetry(
   val magCalCollecting: Boolean get() = (flags and (1 shl 6)) != 0
   val magCalValid: Boolean get() = (flags and (1 shl 7)) != 0
   val magTrueNorthValid: Boolean get() = (extFlags and (1 shl 0)) != 0
+  val baroBiasValid: Boolean get() = (extFlags and (1 shl 1)) != 0
+  val beam10DofValid: Boolean get() = (extFlags and (1 shl 2)) != 0
+  val beam10DofBusI2c1: Boolean get() = (extFlags and (1 shl 3)) != 0
+  val beamGyroFocLocked: Boolean get() = (extFlags and (1 shl 4)) != 0
+  val magPresent: Boolean get() = (extFlags and (1 shl 5)) != 0
 
   val northReferenceLabel: String
     get() {
@@ -142,7 +151,7 @@ data class RoverTelemetry(
 
   companion object {
     fun decode(payload: ByteArray): RoverTelemetry? {
-      if (payload.size != RoverProtocol.TELEM_PAYLOAD_LEN) return null
+      if (payload.size < RoverProtocol.TELEM_MIN_PAYLOAD_LEN) return null
       val b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
       val uptimeMs = b.int.toLong() and 0xFFFFFFFFL
       val tipLat = b.double
@@ -179,6 +188,14 @@ data class RoverTelemetry(
       val rawWpIdx = b.short.toInt() and 0xFFFF
       val surveyPct = b.get().toInt() and 0xFF
       val sdFlags = b.get().toInt() and 0xFF
+      var magTotalUt = 0f
+      var magTareOffsetDeg = 0f
+      var pressureHpa = 0f
+      if (payload.size >= RoverProtocol.TELEM_PAYLOAD_LEN) {
+        magTotalUt = (b.short.toInt() and 0xFFFF) / 10.0f
+        magTareOffsetDeg = b.short.toInt() / 10.0f
+        pressureHpa = (b.short.toInt() and 0xFFFF) / 10.0f
+      }
 
       return RoverTelemetry(
         uptimeMs = uptimeMs,
@@ -215,7 +232,10 @@ data class RoverTelemetry(
         surveyPct = surveyPct,
         sdFlags = sdFlags,
         magCalPct = magCalPct,
-        extFlags = extFlags
+        extFlags = extFlags,
+        magTotalUt = magTotalUt,
+        magTareOffsetDeg = magTareOffsetDeg,
+        pressureHpa = pressureHpa
       )
     }
   }

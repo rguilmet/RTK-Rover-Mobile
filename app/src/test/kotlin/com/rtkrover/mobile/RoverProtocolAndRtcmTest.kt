@@ -14,7 +14,7 @@ class RoverProtocolAndRtcmTest {
 
   @Test
   fun decode83ByteTelemetryMatchesFirmwareLayout() {
-    val b = ByteBuffer.allocate(RoverProtocol.TELEM_PAYLOAD_LEN).order(ByteOrder.LITTLE_ENDIAN)
+    val b = ByteBuffer.allocate(RoverProtocol.TELEM_MIN_PAYLOAD_LEN).order(ByteOrder.LITTLE_ENDIAN)
     b.putInt(98765)                // uptimeMs
     b.putDouble(42.36010000)       // tipLat
     b.putDouble(-71.09420000)      // tipLon
@@ -80,6 +80,66 @@ class RoverProtocolAndRtcmTest {
     assertTrue(tel.magCalCollecting)
     assertTrue(tel.magCalValid)
     assertTrue(tel.magTrueNorthValid)
+    assertEquals("TN", tel.northReferenceLabel)
+    assertEquals(0f, tel.magTotalUt, 0.01f)
+    assertEquals(0f, tel.magTareOffsetDeg, 0.01f)
+    assertEquals(0f, tel.pressureHpa, 0.01f)
+  }
+
+  @Test
+  fun decode89ByteTelemetryDecodesMagTareAndBaro() {
+    val b = ByteBuffer.allocate(RoverProtocol.TELEM_PAYLOAD_LEN).order(ByteOrder.LITTLE_ENDIAN)
+    b.putInt(12345)                // uptimeMs
+    b.putDouble(42.3601)
+    b.putDouble(-71.0942)
+    b.putDouble(42.3602)
+    b.putDouble(-71.0943)
+    b.putShort(1)
+    b.putInt(10000)
+    b.putInt(2450)                 // baroRelMm -> 2.45m
+    b.put(100.toByte())            // magCalPct
+    b.put(0x3F.toByte())           // extFlags (TN|baroBias|10dof|i2c1|foc|magPresent)
+    b.put(4.toByte())              // fixType
+    b.put(4.toByte())              // slaveFixType
+    b.put(7.toByte())              // hdgSrc = CMP
+    b.put(20.toByte())             // sv1
+    b.put(15.toByte())             // sv2
+    b.putShort(23860.toShort())    // trueHdg = 238.60 deg
+    b.putShort(555.toShort())      // blLen = 0.555m
+    b.putShort((-40).toShort())    // tared pitch = -0.40 deg
+    b.putShort(40.toShort())       // tared pitch = +0.40 deg
+    b.putShort(180.toShort())      // tared roll = +1.80 deg
+    b.put(0x90.toByte())           // flags (hdgValid | magCalValid)
+    b.putShort(12.toShort())
+    b.putShort(18.toShort())
+    b.putShort(10.toShort())
+    b.put(1.toByte())
+    b.put(0.toByte())
+    b.put(48.toByte())
+    b.put((-42).toByte())
+    b.put((-95).toByte())
+    b.putShort(4200.toShort())
+    b.put(100.toByte())
+    b.put(0x03.toByte())
+    b.putShort(0.toShort())
+    b.put(0.toByte())
+    b.put(0x01.toByte())
+    b.putShort(514.toShort())      // magTotalUt = 51.4 uT
+    b.putShort((-145).toShort())   // magTareOffsetDeg = -14.5 deg
+    b.putShort(10132.toShort())    // pressureHpa = 1013.2 hPa
+
+    val tel = RoverTelemetry.decode(b.array())
+    assertNotNull(tel)
+    tel!!
+    assertTrue(tel.magTrueNorthValid)
+    assertTrue(tel.baroBiasValid)
+    assertTrue(tel.beam10DofValid)
+    assertTrue(tel.beam10DofBusI2c1)
+    assertTrue(tel.beamGyroFocLocked)
+    assertTrue(tel.magPresent)
+    assertEquals(51.4f, tel.magTotalUt, 0.05f)
+    assertEquals(-14.5f, tel.magTareOffsetDeg, 0.05f)
+    assertEquals(1013.2f, tel.pressureHpa, 0.05f)
     assertEquals("TN", tel.northReferenceLabel)
   }
 

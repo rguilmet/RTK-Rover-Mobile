@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.18] - 2026-12-03
+### Improved & Added
+- **Compass & Level Sensor Parity & Layout Fit (`CompassLevelScreen.kt`, `RoverProtocol.kt`):**
+  - Decoded backwards-compatible 89-byte `0x81` telemetry (`extFlags` bits 1..5 for `baroBiasValid` / `beam10DofValid` / `beam10DofBusI2c1` / `beamGyroFocLocked` / `magPresent`, plus `magTotalUt`, `magTareOffsetDeg`, and `pressureHpa`).
+  - Updated the `Level` card header lines to prevent right-edge ellipsis clipping, format Baseline and Baro Altitude in the active `IMP`/`SI` unit system, display Mag field/tare (`uT`, `Tare:*E`, `[IRON]`), show `[BEAM I2C1]` barometric pressure/altitude/FOC status, and display tared Pole Tilt (`Tilt dX:+/- | dY:+/- | Tot: deg [BEAM/LCD]`).
+
 ## [v0.5.17] - 2026-12-03
 ### Added
 - **`TN` / `MN` Compass Reference Pill & `0x81` `extFlags` Decode (`CompassLevelScreen.kt`, `RoverProtocol.kt`):**

@@ -71,6 +71,7 @@ fun CompassLevelScreen() {
   val conn by RoverSessionRepository.bleClient.connectionState.collectAsState()
   val inst by RoverSessionRepository.bleClient.instrumentState.collectAsState()
   val telem by RoverSessionRepository.telemetry.collectAsState()
+  val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
 
   val t = telem
@@ -132,21 +133,85 @@ fun CompassLevelScreen() {
           overflow = TextOverflow.Ellipsis
         )
 
+        val blStr = formatBaselineHeader(blLenM.toDouble(), useImperial)
+        val blMagText = when {
+          t != null && t.magAnomaly -> String.format(
+            Locale.US,
+            "BL:%s P:%+.1fd | Mag:%.1fuT [IRON]",
+            blStr,
+            blPitchDeg,
+            t.magTotalUt
+          )
+          t != null && t.magPresent && t.magTotalUt > 0.1f -> String.format(
+            Locale.US,
+            "BL:%s P:%+.1fd | Mag:%.1fuT Tare:%+.1f%s%s",
+            blStr,
+            blPitchDeg,
+            t.magTotalUt,
+            t.magTareOffsetDeg,
+            if (t.magTrueNorthValid) "*" else "",
+            if (t.magCalValid) "E" else ""
+          )
+          t != null -> String.format(
+            Locale.US,
+            "BL:%s | BL Pitch:%+.1f deg | %s",
+            blStr,
+            blPitchDeg,
+            t.slaveFixLabel
+          )
+          else -> "BL:-- | Mag:-- uT | Tare:--"
+        }
+        val blMagColor = if (t?.magAnomaly == true) Color(0xFFF97316) else Color(0xFF00FFAA)
+
         Text(
-          text = if (t != null) {
-            String.format(
-              Locale.US,
-              "Baseline: %.3f m | BL Pitch: %+.1f deg | %s",
-              blLenM,
-              blPitchDeg,
-              t.slaveFixLabel
-            )
-          } else {
-            "Baseline: -- m | BL Pitch: -- deg | SLV OFF"
-          },
-          color = Color(0xFF00FFAA),
+          text = blMagText,
+          color = blMagColor,
           fontFamily = FontFamily.Monospace,
-          style = MaterialTheme.typography.bodySmall,
+          fontSize = 11.5.sp,
+          lineHeight = 14.sp,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
+
+        val baroAltStr = if (t != null) {
+          if (useImperial) {
+            String.format(Locale.US, "%.1fft", t.baroRelM * 3.280839895)
+          } else {
+            String.format(Locale.US, "%.2fm", t.baroRelM)
+          }
+        } else {
+          "--"
+        }
+        val baroText = when {
+          t != null && t.pressureHpa > 100f -> {
+            val busTag = if (t.beam10DofValid) {
+              if (t.beam10DofBusI2c1) "BEAM I2C1" else "BEAM I2C0"
+            } else {
+              "BARO"
+            }
+            val altTag = if (t.baroBiasValid) "Alt:${baroAltStr}*" else "Alt:$baroAltStr"
+            val focSuffix = if (t.beam10DofValid) {
+              if (t.beamGyroFocLocked) " | FOC" else " | FOC.."
+            } else {
+              ""
+            }
+            String.format(Locale.US, "[%s] %.1fhPa | %s%s", busTag, t.pressureHpa, altTag, focSuffix)
+          }
+          t != null -> String.format(
+            Locale.US,
+            "[%s] Baro: -- hPa | Alt: --",
+            if (t.beam10DofValid) "BEAM 10DOF" else "LCD IMU"
+          )
+          else -> "[BEAM] Baro: -- hPa | Alt: --"
+        }
+
+        Text(
+          text = baroText,
+          color = Color(0xFF00D8FF),
+          fontFamily = FontFamily.Monospace,
+          fontSize = 11.5.sp,
+          lineHeight = 14.sp,
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis
@@ -162,7 +227,7 @@ fun CompassLevelScreen() {
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .height(310.dp)
+            .height(292.dp)
         ) {
           Canvas(
             modifier = Modifier.fillMaxSize()
@@ -374,18 +439,22 @@ fun CompassLevelScreen() {
           }
         }
 
+        val dxDeg = rollDeg
+        val dyDeg = -pitchDeg
+        val tiltSrc = if (t?.beam10DofValid == true) "BEAM" else "LCD"
         Text(
           text = String.format(
             Locale.US,
-            "Pitch: %+.1f deg  |  Roll: %+.1f deg  |  Total: %.1f deg",
-            pitchDeg,
-            rollDeg,
-            tiltMag
+            "Tilt dX:%+.1f | dY:%+.1f | Tot:%.1f deg [%s]",
+            dxDeg,
+            dyDeg,
+            tiltMag,
+            tiltSrc
           ),
           color = bubbleCol,
           fontFamily = FontFamily.Monospace,
           fontWeight = FontWeight.SemiBold,
-          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 12.sp,
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis
