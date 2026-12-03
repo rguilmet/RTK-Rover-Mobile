@@ -20,9 +20,9 @@ Native Kotlin + Jetpack Compose Android companion app for the [RTK_Rover](https:
 
 ## Screenshots (`v0.5.17`)
 
-| Setup (`Gear`) | Parcel Map (`GIS`) | Stakeout Guide (`NAV`) |
-| :---: | :---: | :---: |
-| ![RTK Rover Mobile - Settings & Link](docs/images/mobile-settings-link.png) | ![RTK Rover Mobile - Parcel GIS Map](docs/images/mobile-parcel-gis-map.png) | ![RTK Rover Mobile - Unified Stakeout](docs/images/mobile-unified-stakeout.png) |
+| Setup (`Gear`) | Parcel Map (`GIS`) | Stakeout Guide CAD (`NAV`) | Stakeout Guide SAT (`NAV`) |
+| :---: | :---: | :---: | :---: |
+| ![RTK Rover Mobile - Settings & Link](docs/images/mobile-settings-link.png) | ![RTK Rover Mobile - Parcel GIS Map](docs/images/mobile-parcel-gis-map.png) | ![RTK Rover Mobile - Unified Stakeout](docs/images/mobile-unified-stakeout.png) | ![RTK Rover Mobile - Unified Stakeout (SAT)](docs/images/mobile-unified-stakeout-sat.png) |
 
 | QC Pin Survey (`PIN`) | Waypoint Files (`WP`) | Compass & Level (`CMP`) |
 | :---: | :---: | :---: |
