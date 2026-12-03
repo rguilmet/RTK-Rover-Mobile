@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.11] - 2026-12-03
+### Fixed
+- **Split FICP `requestSnapshot("all")` Into `settings` + `runtime` (`FicBleClient.kt`):**
+  - Split `STATE_SNAPSHOT_REQ("all")` into sequential `"settings"` and `"runtime"` requests merged incrementally via `FicStateStore.applySnapshot()` so combined Rover v0.14.6 snapshots never exceed the `1024 B` `FICP_MAX_PAYLOAD_LEN` ceiling and trigger handshake reconnect loops.
+
 ## [v0.5.10] - 2026-12-03
 ### Changed & Added
 - **Persistent 3-Row Header Polish (`RoverStatusHeader.kt`, `RoverProtocol.kt`):**

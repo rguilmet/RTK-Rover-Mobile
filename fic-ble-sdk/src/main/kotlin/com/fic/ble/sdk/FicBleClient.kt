@@ -227,6 +227,15 @@ class FicBleClient(
   }
 
   suspend fun requestSnapshot(section: String = "all"): Result<FicInstrumentState> = runCatching {
+    if (section == "all") {
+      fetchSnapshotSection("settings")
+      fetchSnapshotSection("runtime")
+    } else {
+      fetchSnapshotSection(section)
+    }
+  }
+
+  private suspend fun fetchSnapshotSection(section: String): FicInstrumentState {
     val req = JSONObject().put("section", section)
     val rsp = sendJsonAndAwaitRsp(
       reqMsgId = FicpConstants.MSG_STATE_SNAPSHOT_REQ,
@@ -234,7 +243,7 @@ class FicBleClient(
       payload = req,
       timeoutMs = 6000L
     )
-    stateStore.applySnapshot(rsp.payloadAsString())
+    return stateStore.applySnapshot(rsp.payloadAsString())
   }
 
   suspend fun syncRtc(utcMs: Long = System.currentTimeMillis()): Result<FicAck> {

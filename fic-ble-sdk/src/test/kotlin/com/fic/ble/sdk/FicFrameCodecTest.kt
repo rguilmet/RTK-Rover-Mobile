@@ -97,4 +97,34 @@ class FicFrameCodecTest {
     assertEquals(14L, store.state.value.stateRev)
     assertEquals(true, store.state.value.runtime["rec_active"])
   }
+
+  @Test
+  fun stateStoreMergesSequentialSettingsAndRuntimeSnapshots() {
+    val store = FicStateStore()
+    store.applySnapshot(
+      """
+      {
+        "state_rev": 20,
+        "schema_ver": 2,
+        "settings": {"use_imperial_units": true, "enable_serial_logging": true, "auto_shutdown_battery_min": 15},
+        "runtime": {"control_mode": "standalone", "backlight_pct": 80, "local_audio": "active"}
+      }
+      """.trimIndent()
+    )
+    val merged = store.applySnapshot(
+      """
+      {
+        "state_rev": 20,
+        "schema_ver": 2,
+        "settings": {},
+        "runtime": {"control_mode": "standalone", "backlight_pct": 80, "local_audio": "active", "wp_file": "/waypoints.csv", "wp_idx": 3}
+      }
+      """.trimIndent()
+    )
+    assertEquals(true, merged.settings["use_imperial_units"])
+    assertEquals(true, merged.settings["enable_serial_logging"])
+    assertEquals(15, (merged.settings["auto_shutdown_battery_min"] as Number).toInt())
+    assertEquals("/waypoints.csv", merged.runtime["wp_file"])
+    assertEquals(3, (merged.runtime["wp_idx"] as Number).toInt())
+  }
 }
