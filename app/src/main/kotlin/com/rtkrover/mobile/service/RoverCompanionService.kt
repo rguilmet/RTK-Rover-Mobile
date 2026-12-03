@@ -59,25 +59,8 @@ enum class StakeoutKind {
   REMOTE_LINE
 }
 
-enum class NtripControlMode(val prefValue: String, val label: String) {
-  AUTO("auto", "Auto NTRIP"),
-  START("start", "Start NTRIP"),
-  STOP("stop", "Stop NTRIP");
-
-  fun nextMode(): NtripControlMode = when (this) {
-    AUTO -> START
-    START -> STOP
-    STOP -> AUTO
-  }
-
-  companion object {
-    fun fromPref(raw: String?): NtripControlMode =
-      entries.firstOrNull { it.prefValue.equals(raw, ignoreCase = true) } ?: AUTO
-  }
-}
-
 internal fun shouldAutoStartNtrip(
-  mode: NtripControlMode,
+  autoStartEnabled: Boolean,
   isBleConnected: Boolean,
   hasRoverSettings: Boolean,
   host: String,
@@ -85,7 +68,7 @@ internal fun shouldAutoStartNtrip(
   alreadyStartedForSession: Boolean,
   currentPhase: NtripPhase
 ): Boolean =
-  mode == NtripControlMode.AUTO &&
+  autoStartEnabled &&
     isBleConnected &&
     hasRoverSettings &&
     host.isNotBlank() &&
@@ -212,8 +195,8 @@ object RoverSessionRepository {
   private val _ntripConfig = MutableStateFlow(NtripConfig())
   val ntripConfig: StateFlow<NtripConfig> = _ntripConfig.asStateFlow()
 
-  private val _ntripControlMode = MutableStateFlow(NtripControlMode.AUTO)
-  val ntripControlMode: StateFlow<NtripControlMode> = _ntripControlMode.asStateFlow()
+  private val _autoStartNtrip = MutableStateFlow(true)
+  val autoStartNtrip: StateFlow<Boolean> = _autoStartNtrip.asStateFlow()
 
   private val _wakeLockEnabled = MutableStateFlow(true)
   val wakeLockEnabled: StateFlow<Boolean> = _wakeLockEnabled.asStateFlow()
@@ -287,7 +270,7 @@ object RoverSessionRepository {
       fieldBookStore = FieldBookStore(appCtx)
       datasetsDir = File(appCtx.filesDir, "datasets").apply { mkdirs() }
       prefs = appCtx.getSharedPreferences("rover_companion_prefs", Context.MODE_PRIVATE)
-      _ntripControlMode.value = NtripControlMode.fromPref(prefs.getString("ntrip_control_mode", null))
+      _autoStartNtrip.value = prefs.getBoolean("auto_start_ntrip", true)
       _surveyedPins.value = fieldBookStore.loadAllDesc()
       refreshLocalWaypointFiles()
       prefs.getString("last_dataset_file", null)?.let { lastFile ->
@@ -313,7 +296,7 @@ object RoverSessionRepository {
             lastAutoPulledRoverFile = null
             autoNtripTriggeredForSession = false
             roverSettingsReceivedForSession = false
-            if (_ntripControlMode.value == NtripControlMode.AUTO) {
+            if (_autoStartNtrip.value) {
               ntripClient.stop()
             }
           } else if (connState.phase == FicConnectionPhase.CONNECTED) {
@@ -394,7 +377,7 @@ object RoverSessionRepository {
     val cfg = _ntripConfig.value
     val isConnected = bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED
     if (shouldAutoStartNtrip(
-        mode = _ntripControlMode.value,
+        autoStartEnabled = _autoStartNtrip.value,
         isBleConnected = isConnected,
         hasRoverSettings = roverSettingsReceivedForSession,
         host = cfg.host,
@@ -409,32 +392,19 @@ object RoverSessionRepository {
     }
   }
 
-  fun setNtripControlMode(mode: NtripControlMode, context: Context? = null) {
-    _ntripControlMode.value = mode
+  fun setAutoStartNtrip(enabled: Boolean) {
+    _autoStartNtrip.value = enabled
     if (::prefs.isInitialized) {
-      prefs.edit().putString("ntrip_control_mode", mode.prefValue).apply()
+      prefs.edit().putBoolean("auto_start_ntrip", enabled).apply()
     }
-    when (mode) {
-      NtripControlMode.STOP -> {
-        autoNtripTriggeredForSession = false
-        if (context != null) {
-          RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_STOP_NTRIP)
-        } else {
-          ntripClient.stop()
-        }
-      }
-      NtripControlMode.START -> {
-        if (context != null) {
-          RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_START_NTRIP)
-        } else {
-          ntripClient.start(_ntripConfig.value)
-        }
-      }
-      NtripControlMode.AUTO -> {
-        autoNtripTriggeredForSession = false
-        maybeAutoStartNtrip()
-      }
+    if (enabled) {
+      autoNtripTriggeredForSession = false
+      maybeAutoStartNtrip()
     }
+  }
+
+  fun noteManualNtripAction() {
+    autoNtripTriggeredForSession = true
   }
 
   fun setWakeLockEnabled(enabled: Boolean) {

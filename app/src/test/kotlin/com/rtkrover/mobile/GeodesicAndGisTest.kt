@@ -9,7 +9,6 @@ import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.rover.RoverTelemetry
-import com.rtkrover.mobile.service.NtripControlMode
 import com.rtkrover.mobile.service.resolveDeedAnchorPoint
 import com.rtkrover.mobile.service.resolveNextWaypointIndex
 import com.rtkrover.mobile.service.shouldAutoStartNtrip
@@ -458,13 +457,10 @@ class GeodesicAndGisTest {
   }
 
   @Test
-  fun shouldAutoStartNtripRespectsModeAndSessionSnapshotState() {
-    assertEquals(NtripControlMode.START, NtripControlMode.AUTO.nextMode())
-    assertEquals(NtripControlMode.STOP, NtripControlMode.START.nextMode())
-    assertEquals(NtripControlMode.AUTO, NtripControlMode.STOP.nextMode())
+  fun shouldAutoStartNtripRespectsPolicyAndSessionSnapshotState() {
     assertTrue(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.AUTO,
+        autoStartEnabled = true,
         isBleConnected = true,
         hasRoverSettings = true,
         host = "rtk2go.com",
@@ -475,7 +471,7 @@ class GeodesicAndGisTest {
     )
     assertFalse(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.AUTO,
+        autoStartEnabled = true,
         isBleConnected = true,
         hasRoverSettings = false,
         host = "rtk2go.com",
@@ -486,7 +482,7 @@ class GeodesicAndGisTest {
     )
     assertFalse(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.AUTO,
+        autoStartEnabled = true,
         isBleConnected = true,
         hasRoverSettings = true,
         host = "rtk2go.com",
@@ -497,7 +493,7 @@ class GeodesicAndGisTest {
     )
     assertFalse(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.AUTO,
+        autoStartEnabled = true,
         isBleConnected = true,
         hasRoverSettings = true,
         host = "rtk2go.com",
@@ -508,7 +504,7 @@ class GeodesicAndGisTest {
     )
     assertFalse(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.STOP,
+        autoStartEnabled = false,
         isBleConnected = true,
         hasRoverSettings = true,
         host = "rtk2go.com",
@@ -519,7 +515,7 @@ class GeodesicAndGisTest {
     )
     assertFalse(
       shouldAutoStartNtrip(
-        mode = NtripControlMode.AUTO,
+        autoStartEnabled = true,
         isBleConnected = true,
         hasRoverSettings = true,
         host = "rtk2go.com",

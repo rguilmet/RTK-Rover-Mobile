@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.16] - 2026-12-03
+### Changed
+- **Decoupled `Auto-Start: ON/OFF` + `Start/Stop NTRIP` Pair (`SettingsScreen.kt`, `RoverCompanionService.kt`):**
+  - Replaced the single 3-state cycling NTRIP button with two unambiguous controls side-by-side: a persisted `Auto-Start: ON/OFF` toggle (`StateToggleButton`) and a 1-tap `Start NTRIP` / `Stop NTRIP` live stream action button, above the `Fwd` / `Err` / `Status` readout.
+
 ## [v0.5.15] - 2026-12-03
 ### Changed
 - **Single 3-State Cycling NTRIP Button (`SettingsScreen.kt`, `RoverCompanionService.kt`):**
