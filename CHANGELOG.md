@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.15] - 2026-12-03
+### Changed
+- **Single 3-State Cycling NTRIP Button (`SettingsScreen.kt`, `RoverCompanionService.kt`):**
+  - Replaced the 3 separate NTRIP buttons with one cycling 3-state button (`Auto NTRIP` -> `Start NTRIP` -> `Stop NTRIP` -> `Auto NTRIP` via `NtripControlMode.nextMode()`) beside the `Fwd` / `Err` telemetry readout.
+
 ## [v0.5.14] - 2026-12-03
 ### Added & Improved
 - **3-State Cellular NTRIP Control (`Auto NTRIP` / `Start NTRIP` / `Stop NTRIP`) (`RoverCompanionService.kt`, `SettingsScreen.kt`):**

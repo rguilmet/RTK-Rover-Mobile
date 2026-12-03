@@ -64,6 +64,12 @@ enum class NtripControlMode(val prefValue: String, val label: String) {
   START("start", "Start NTRIP"),
   STOP("stop", "Stop NTRIP");
 
+  fun nextMode(): NtripControlMode = when (this) {
+    AUTO -> START
+    START -> STOP
+    STOP -> AUTO
+  }
+
   companion object {
     fun fromPref(raw: String?): NtripControlMode =
       entries.firstOrNull { it.prefValue.equals(raw, ignoreCase = true) } ?: AUTO

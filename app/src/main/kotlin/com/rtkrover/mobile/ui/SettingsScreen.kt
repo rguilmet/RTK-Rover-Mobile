@@ -464,45 +464,34 @@ fun SettingsScreen() {
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        val ntripPad = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-        listOf(
-          Triple(NtripControlMode.AUTO, "Auto NTRIP", Color(0xFF107C41)),
-          Triple(NtripControlMode.START, "Start NTRIP", Color(0xFF0284C7)),
-          Triple(NtripControlMode.STOP, "Stop NTRIP", Color(0xFFB3261E))
-        ).forEach { (mode, lbl, activeBg) ->
-          val selected = ntripMode == mode
-          Button(
-            onClick = { RoverSessionRepository.setNtripControlMode(mode, context) },
-            shape = RoverButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = if (selected) activeBg else Color(0xFF1E3A5F),
-              contentColor = Color.White
-            ),
-            contentPadding = ntripPad,
-            modifier = Modifier.weight(1f)
-          ) {
-            Text(
-              text = lbl,
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
+        val btnBg = when (ntripMode) {
+          NtripControlMode.AUTO -> Color(0xFF107C41)
+          NtripControlMode.START -> Color(0xFF0284C7)
+          NtripControlMode.STOP -> Color(0xFFB3261E)
         }
+        Button(
+          onClick = { RoverSessionRepository.setNtripControlMode(ntripMode.nextMode(), context) },
+          shape = RoverButtonShape,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = btnBg,
+            contentColor = Color.White
+          ),
+          contentPadding = btnPad
+        ) { Text(ntripMode.label, maxLines = 1, softWrap = false) }
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = "Fwd:${ntrip.forwardedFrames} (${ntrip.bytesForwarded}B) Err:${ntrip.crcErrors}",
+          color = Color(0xFF93C5FD),
+          fontFamily = FontFamily.Monospace,
+          style = MaterialTheme.typography.labelSmall,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
       }
-      Text(
-        text = "Fwd:${ntrip.forwardedFrames} (${ntrip.bytesForwarded}B) Err:${ntrip.crcErrors}",
-        color = Color(0xFF93C5FD),
-        fontFamily = FontFamily.Monospace,
-        style = MaterialTheme.typography.labelSmall,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis
-      )
       Text(
         text = "Status: ${ntrip.phase.name} - ${ntrip.message}",
         color = Color(0xFFCBD5E1),

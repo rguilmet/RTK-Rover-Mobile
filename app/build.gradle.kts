@@ -11,8 +11,8 @@ android {
     applicationId = "com.rtkrover.mobile"
     minSdk = 26
     targetSdk = 36
-    versionCode = 23
-    versionName = "0.5.14"
+    versionCode = 24
+    versionName = "0.5.15"
   }
 
   buildTypes {

@@ -68,7 +68,7 @@ fun RoverAppShell() {
   val appVersion = remember(context) {
     runCatching {
       context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "0.5.14"
+    }.getOrNull() ?: "0.5.15"
   }
 
   val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()

@@ -459,6 +459,9 @@ class GeodesicAndGisTest {
 
   @Test
   fun shouldAutoStartNtripRespectsModeAndSessionSnapshotState() {
+    assertEquals(NtripControlMode.START, NtripControlMode.AUTO.nextMode())
+    assertEquals(NtripControlMode.STOP, NtripControlMode.START.nextMode())
+    assertEquals(NtripControlMode.AUTO, NtripControlMode.STOP.nextMode())
     assertTrue(
       shouldAutoStartNtrip(
         mode = NtripControlMode.AUTO,
