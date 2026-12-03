@@ -2,7 +2,9 @@ package com.rtkrover.mobile.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -148,11 +152,21 @@ fun CompassLevelScreen() {
           overflow = TextOverflow.Ellipsis
         )
 
-        Canvas(
+        val northRef = if (isConnected && t != null) t.northReferenceLabel else "--"
+        val (northBg, northBorder, northText) = when (northRef) {
+          "TN" -> Triple(Color(0xFF0F5132), Color(0xFF10B981), Color(0xFF00FF88))
+          "MN" -> Triple(Color(0xFF92400E), Color(0xFFF59E0B), Color(0xFFFDE68A))
+          else -> Triple(Color(0xFF1E293B), Color(0xFF475569), Color(0xFF94A3B8))
+        }
+
+        Box(
           modifier = Modifier
             .fillMaxWidth()
             .height(310.dp)
         ) {
+          Canvas(
+            modifier = Modifier.fillMaxSize()
+          ) {
           val c = Offset(size.width * 0.5f, size.height * 0.5f + 4.dp.toPx())
           val outerR = minOf(size.width, size.height) * 0.45f
           val trackR = outerR * 0.87f
@@ -337,6 +351,27 @@ fun CompassLevelScreen() {
             radius = 2.5.dp.toPx(),
             center = Offset(bx - bubbleR * 0.32f, by - bubbleR * 0.32f)
           )
+        }
+
+          Box(
+            modifier = Modifier
+              .align(Alignment.TopEnd)
+              .padding(top = 4.dp, end = 4.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(northBg)
+              .border(1.dp, northBorder, RoundedCornerShape(6.dp))
+              .padding(horizontal = 8.dp, vertical = 3.dp)
+          ) {
+            Text(
+              text = northRef,
+              color = northText,
+              fontFamily = FontFamily.Monospace,
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
         }
 
         Text(

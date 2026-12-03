@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.17] - 2026-12-03
+### Added
+- **`TN` / `MN` Compass Reference Pill & `0x81` `extFlags` Decode (`CompassLevelScreen.kt`, `RoverProtocol.kt`):**
+  - Decoded bit 0 of byte 47 (`extFlags -> magTrueNorthValid`) in `RoverTelemetry` without changing the 83-byte payload layout.
+  - Added a top-right reference pill on the `Level` compass dial matching the Rover Tile 3 display (`TN` Emerald for True North GNSS / tared 9-DOF sources, `MN` Amber for un-tared Magnetic North prior to outdoor `DUAL FIX`, `--` when disconnected or heading invalid).
+
 ## [v0.5.16] - 2026-12-03
 ### Changed
 - **Decoupled `Auto-Start: ON/OFF` + `Start/Stop NTRIP` Pair (`SettingsScreen.kt`, `RoverCompanionService.kt`):**

@@ -53,7 +53,8 @@ data class RoverTelemetry(
   val activeWpIdx: Int,
   val surveyPct: Int,
   val sdFlags: Int,
-  val magCalPct: Int = 0
+  val magCalPct: Int = 0,
+  val extFlags: Int = 0
 ) {
   val magAnomaly: Boolean get() = (flags and (1 shl 0)) != 0
   val baseValid: Boolean get() = (flags and (1 shl 1)) != 0
@@ -63,6 +64,14 @@ data class RoverTelemetry(
   val levelTareActive: Boolean get() = (flags and (1 shl 5)) != 0
   val magCalCollecting: Boolean get() = (flags and (1 shl 6)) != 0
   val magCalValid: Boolean get() = (flags and (1 shl 7)) != 0
+  val magTrueNorthValid: Boolean get() = (extFlags and (1 shl 0)) != 0
+
+  val northReferenceLabel: String
+    get() {
+      if (!hdgValid || hdgSrc == 0) return "--"
+      val isTrueNorth = (hdgSrc == 1 || hdgSrc == 2 || hdgSrc == 3 || hdgSrc == 5 || magTrueNorthValid)
+      return if (isTrueNorth) "TN" else "MN"
+    }
 
   val vbusGood: Boolean get() = (pwrFlags and (1 shl 0)) != 0
   val isCharging: Boolean get() = (pwrFlags and (1 shl 1)) != 0
@@ -144,8 +153,7 @@ data class RoverTelemetry(
       val tipHeightMm = b.int
       val baroRelMm = b.int
       val magCalPct = (b.get().toInt() and 0xFF).coerceIn(0, 100)
-      @Suppress("UNUSED_VARIABLE")
-      val reservedByte = b.get()
+      val extFlags = b.get().toInt() and 0xFF
       val fixType = b.get().toInt() and 0xFF
       val slaveFixType = b.get().toInt() and 0xFF
       val hdgSrc = b.get().toInt() and 0xFF
@@ -206,7 +214,8 @@ data class RoverTelemetry(
         activeWpIdx = if (rawWpIdx == 0xFFFF) -1 else rawWpIdx,
         surveyPct = surveyPct,
         sdFlags = sdFlags,
-        magCalPct = magCalPct
+        magCalPct = magCalPct,
+        extFlags = extFlags
       )
     }
   }

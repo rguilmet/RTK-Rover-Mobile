@@ -24,7 +24,7 @@ class RoverProtocolAndRtcmTest {
     b.putInt(12345)                // tipHeightMm -> 12.345m
     b.putInt(-450)                 // baroRelMm -> -0.450m
     b.put(75.toByte())             // magCalPct = 75%
-    b.put(0.toByte())              // reserved byte
+    b.put(0x01.toByte())           // extFlags (magTrueNorthValid)
     b.put(4.toByte())              // fixType = RTK FIX
     b.put(4.toByte())              // slaveFixType
     b.put(1.toByte())              // hdgSrc
@@ -79,6 +79,63 @@ class RoverProtocolAndRtcmTest {
     assertTrue(tel.levelTareActive)
     assertTrue(tel.magCalCollecting)
     assertTrue(tel.magCalValid)
+    assertTrue(tel.magTrueNorthValid)
+    assertEquals("TN", tel.northReferenceLabel)
+  }
+
+  @Test
+  fun northReferenceLabelReflectsTrueVsUntaredMagneticNorth() {
+    fun sample(hdgValid: Boolean, hdgSrc: Int, extFlags: Int): RoverTelemetry {
+      val flags = if (hdgValid) (1 shl 4) else 0
+      return RoverTelemetry(
+        uptimeMs = 1L,
+        tipLat = 0.0,
+        tipLon = 0.0,
+        baseLat = 0.0,
+        baseLon = 0.0,
+        baseId = 0,
+        tipHeightM = 0.0,
+        baroRelM = 0f,
+        fixType = 4,
+        slaveFixType = 0,
+        hdgSrc = hdgSrc,
+        sv1 = 12,
+        sv2 = 0,
+        trueHdgDeg = 45f,
+        blLenM = 0.555f,
+        blPitchDeg = 0f,
+        beamPitchDeg = 0f,
+        beamRollDeg = 0f,
+        flags = flags,
+        hAccM = 0.02f,
+        vAccM = 0.03f,
+        diffAgeS = 1f,
+        rtcmActiveSrc = 1,
+        rtcmMode = 0,
+        airRateKbps = 4.8f,
+        rssiDbm = -70,
+        noiseDbm = -100,
+        vbatMv = 4000,
+        battPct = 80,
+        pwrFlags = 0,
+        activeWpIdx = -1,
+        surveyPct = 0,
+        sdFlags = 0,
+        magCalPct = 0,
+        extFlags = extFlags
+      )
+    }
+
+    assertEquals("--", sample(hdgValid = false, hdgSrc = 1, extFlags = 1).northReferenceLabel)
+    assertEquals("--", sample(hdgValid = true, hdgSrc = 0, extFlags = 1).northReferenceLabel)
+    assertEquals("TN", sample(hdgValid = true, hdgSrc = 1, extFlags = 0).northReferenceLabel)
+    assertEquals("TN", sample(hdgValid = true, hdgSrc = 2, extFlags = 0).northReferenceLabel)
+    assertEquals("TN", sample(hdgValid = true, hdgSrc = 3, extFlags = 0).northReferenceLabel)
+    assertEquals("TN", sample(hdgValid = true, hdgSrc = 5, extFlags = 0).northReferenceLabel)
+    assertEquals("TN", sample(hdgValid = true, hdgSrc = 7, extFlags = 1).northReferenceLabel)
+    assertEquals("MN", sample(hdgValid = true, hdgSrc = 7, extFlags = 0).northReferenceLabel)
+    assertEquals("MN", sample(hdgValid = true, hdgSrc = 4, extFlags = 0).northReferenceLabel)
+    assertEquals("MN", sample(hdgValid = true, hdgSrc = 6, extFlags = 0).northReferenceLabel)
   }
 
   private fun buildRtcmFrame(msgType: Int, extraPayload: ByteArray = byteArrayOf(0x11, 0x22)): ByteArray {
