@@ -1,5 +1,6 @@
 package com.rtkrover.mobile.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -23,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.PlatformTextStyle
@@ -33,6 +37,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rtkrover.mobile.service.RoverSessionRepository
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+private fun GearNavIcon(tint: Color, modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier.size(15.dp)) {
+    val c = Offset(size.width * 0.5f, size.height * 0.5f)
+    val outerR = size.minDimension * 0.45f
+    val ringR = size.minDimension * 0.30f
+    drawCircle(color = tint, radius = ringR, center = c, style = Stroke(width = 2.6f))
+    drawCircle(color = tint, radius = size.minDimension * 0.11f, center = c)
+    for (i in 0 until 8) {
+      val a = i * (PI / 4.0)
+      val x0 = c.x + (cos(a) * (ringR + 0.5f)).toFloat()
+      val y0 = c.y + (sin(a) * (ringR + 0.5f)).toFloat()
+      val x1 = c.x + (cos(a) * outerR).toFloat()
+      val y1 = c.y + (sin(a) * outerR).toFloat()
+      drawLine(color = tint, start = Offset(x0, y0), end = Offset(x1, y1), strokeWidth = 2.5f)
+    }
+  }
+}
 
 @Composable
 fun RoverAppShell() {
@@ -42,7 +68,7 @@ fun RoverAppShell() {
   val appVersion = remember(context) {
     runCatching {
       context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "0.3.2"
+    }.getOrNull() ?: "0.5.0"
   }
 
   val keepScreenOn by RoverSessionRepository.keepScreenOn.collectAsState()
@@ -56,19 +82,19 @@ fun RoverAppShell() {
 
   var selectedTab by remember { mutableIntStateOf(0) }
   val tabs = listOf(
-    "BLE" to "Link",
+    "GEAR" to "Setup",
     "GIS" to "Map",
     "NAV" to "Guide",
     "PIN" to "Pins",
-    "HW" to "Ctrl"
+    "CMP" to "Level"
   )
 
   val subtitle = when (selectedTab) {
-    0 -> "Link & NTRIP"
+    0 -> "Settings & Link"
     1 -> "Parcel GIS Map"
     2 -> "Unified Stakeout"
     3 -> "Survey & WP Files"
-    else -> "Hardware Control"
+    else -> "Compass & Level"
   }
 
   @Suppress("DEPRECATION")
@@ -79,7 +105,7 @@ fun RoverAppShell() {
       .fillMaxSize()
       .background(Color(0xFF0A0F16))
   ) {
-    // 1. Compact Top Bar (saves ~30+ dp vs Material TopAppBar)
+    // 1. Compact Top Bar
     Surface(
       color = Color(0xFF0A0F16),
       modifier = Modifier.fillMaxWidth()
@@ -123,15 +149,15 @@ fun RoverAppShell() {
         .fillMaxWidth()
     ) {
       when (selectedTab) {
-        0 -> RoverCompanionScreen(embedInShell = true)
+        0 -> SettingsScreen()
         1 -> MapParcelScreen(onOpenGuideTab = { selectedTab = 2 })
         2 -> GuidanceScreen()
         3 -> PinSurveyScreen(onOpenMapTab = { selectedTab = 1 })
-        else -> ControlFieldBookScreen()
+        else -> CompassLevelScreen()
       }
     }
 
-    // 3. Compact Bottom Navigation Bar (saves ~25+ dp vs Material NavigationBar)
+    // 3. Compact 5-Tab Bottom Navigation Bar (Gear Settings, Map, Guide, Pins, Compass/Level)
     HorizontalDivider(color = Color(0xFF1E293B))
     Surface(
       color = Color(0xFF0D141D),
@@ -146,6 +172,7 @@ fun RoverAppShell() {
       ) {
         tabs.forEachIndexed { idx, (glyph, label) ->
           val active = selectedTab == idx
+          val iconTint = if (active) Color(0xFF38BDF8) else Color(0xFF94A3B8)
           Column(
             modifier = Modifier
               .weight(1f)
@@ -154,15 +181,19 @@ fun RoverAppShell() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(1.dp)
           ) {
-            Text(
-              text = glyph,
-              fontWeight = FontWeight.Bold,
-              fontSize = 13.sp,
-              color = if (active) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-              style = TextStyle(platformStyle = tightNoPad, lineHeight = 14.sp),
-              maxLines = 1,
-              softWrap = false
-            )
+            if (idx == 0) {
+              GearNavIcon(tint = iconTint)
+            } else {
+              Text(
+                text = glyph,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = iconTint,
+                style = TextStyle(platformStyle = tightNoPad, lineHeight = 14.sp),
+                maxLines = 1,
+                softWrap = false
+              )
+            }
             Text(
               text = label,
               fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,

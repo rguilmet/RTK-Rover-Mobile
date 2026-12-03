@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.0] - 2026-12-03
+### Changed
+- **Rover-Aligned Tabs, Dropdowns, Tables & Dedicated Compass/Level (`v0.5.0`):**
+  - Collapsed `BLE`/`Link` and `HW`/`Ctrl` into a single **Gear Settings** tab (`SettingsScreen.kt`) in Tab 1 organized with 5 collapsible dark cards (`BLE Link & App`, `Cellular NTRIP`, `Radio, RTCM & Display` w/ LoRa/RTCM/Display dropdowns, `Pole Geometry (0x8A)`, and `FICP Logs`).
+  - Added dedicated **`CMP` (`Level`)** Tab 5 (`CompassLevelScreen.kt`) featuring Rover `Tile 3`'s rotating 8-point course-up compass ring (`N` red, `^ HDG` at 12 o'clock) + 2D Plumb Bubble Level and `TARE LEVEL` / `CAL MAG` controls (`0x89`).
+  - Updated **`Pins`** (`PinSurveyScreen.kt`) to use Rover `Tile 1`'s exact 10 Prefix (`<DERIVED>`..`WP`) and 12 Monument Note Tag pulldowns with Option A sticky `<DERIVED>` prefix sync, a tag-echoing `LOG: <Note Tag>` button, fixed `0x85` prefix payload (`<DERIVED>`), and a scrollable vertical Waypoint File Table.
+  - Replaced horizontal `SD:`/`PH:` file chips in `Map Controls` (`MapParcelScreen.kt`) with a vertical **`WP:` pulldown menu**.
+
 ## [v0.4.0] - 2026-12-03
 ### Added & Changed
 - **Auto-Load Rover Waypoint File, Quick Switcher, Field WP Authoring, Dedicated `Pins` Tab & Custom App Icon:**

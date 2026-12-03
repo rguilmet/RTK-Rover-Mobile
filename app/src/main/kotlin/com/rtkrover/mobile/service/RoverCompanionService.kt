@@ -746,8 +746,8 @@ object RoverSessionRepository {
       val req = JSONObject()
         .put("action", "start")
         .put("duration_s", durationS.coerceIn(1, 60))
-        .put("prefix", prefix.trim().ifBlank { "P" }.take(8))
-        .put("note", pendingSurveyNote.take(40))
+        .put("prefix", prefix.trim().ifBlank { "<DERIVED>" }.take(12))
+        .put("note", pendingSurveyNote.take(46))
       bleClient.sendJsonCommand(RoverProtocol.MSG_ROVER_SURVEY_LOG, req)
         .onSuccess { appendLog("SURVEY", "0x85 start (${durationS}s) ACK") }
         .onFailure {

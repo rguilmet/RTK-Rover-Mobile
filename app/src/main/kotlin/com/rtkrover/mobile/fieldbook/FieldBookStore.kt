@@ -42,6 +42,56 @@ sealed interface SurveyResultEvent {
 }
 
 /**
+ * Rover `Tile 1` (`waypoint_survey_log.cpp`) aligned monument note tags, prefixes,
+ * averaging durations, and Option A prefix sync (`<DERIVED>` stays sticky).
+ */
+object RoverSurveyPresets {
+  val PREFIXES: List<String> = listOf(
+    "<DERIVED>", "PIN", "PIPE", "MONUMENT", "STAKE",
+    "CORNER", "FENCE", "TREE", "UTILITY", "WP"
+  )
+
+  val NOTE_TAGS: List<String> = listOf(
+    "(No Tag)",
+    "Found Iron Pipe",
+    "Found Capped Rebar",
+    "Found Stone Mon",
+    "Found Mag Nail",
+    "NO PIN - Search Pt",
+    "NO PIN - Marked Spot",
+    "Unknown Pin/Pipe",
+    "Set Temp Flag",
+    "Mag Anomaly Only",
+    "Obstructed Sky",
+    "Needs Verification"
+  )
+
+  val DURATIONS_S: List<Int> = listOf(1, 5, 10, 30)
+
+  fun resolvePrefixForNoteTag(currentPrefix: String, noteTag: String): String {
+    if (currentPrefix == "<DERIVED>") return "<DERIVED>"
+    return when (noteTag) {
+      "Found Iron Pipe" -> "PIPE"
+      "Found Capped Rebar", "Found Mag Nail", "Unknown Pin/Pipe" -> "PIN"
+      "Found Stone Mon" -> "MONUMENT"
+      "Set Temp Flag" -> "STAKE"
+      "NO PIN - Search Pt",
+      "NO PIN - Marked Spot",
+      "Mag Anomaly Only",
+      "Obstructed Sky",
+      "Needs Verification" -> "WP"
+      else -> currentPrefix
+    }
+  }
+
+  fun wireNoteForTag(noteTag: String, customNote: String): String {
+    val custom = customNote.trim()
+    if (custom.isNotEmpty()) return custom
+    return if (noteTag == "(No Tag)") "" else noteTag
+  }
+}
+
+/**
  * Pure Kotlin parser/formatter utilities for Rover `0xA1 EVT_ROVER_SURVEY_RESULT`,
  * Rover `/survey_logged_pins.csv` sync, and GeoJSON/CSV exports.
  */

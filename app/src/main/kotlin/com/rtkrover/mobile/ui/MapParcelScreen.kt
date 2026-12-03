@@ -25,6 +25,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -824,16 +826,73 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
             contentPadding = compactPadding
           ) { Text("Pull CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 
-          FilledTonalButton(
-            onClick = {
-              showFileSwitcher = !showFileSwitcher
-              if (showFileSwitcher && conn.phase == FicConnectionPhase.CONNECTED && roverSdFiles.isEmpty()) {
-                RoverSessionRepository.refreshRoverSdWaypointFiles()
+          Box {
+            FilledTonalButton(
+              onClick = {
+                showFileSwitcher = true
+                if (conn.phase == FicConnectionPhase.CONNECTED && roverSdFiles.isEmpty()) {
+                  RoverSessionRepository.refreshRoverSdWaypointFiles()
+                }
+              },
+              colors = tonalColors,
+              contentPadding = compactPadding
+            ) {
+              val curShort = dataset.name.substringAfterLast('/').take(14)
+              Text("WP: $curShort v", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+            DropdownMenu(
+              expanded = showFileSwitcher,
+              onDismissRequest = { showFileSwitcher = false },
+              modifier = Modifier.background(Color(0xFF1E293B))
+            ) {
+              if (conn.phase == FicConnectionPhase.CONNECTED) {
+                DropdownMenuItem(
+                  text = { Text("Refresh SD File List", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
+                  onClick = { RoverSessionRepository.refreshRoverSdWaypointFiles() }
+                )
+                roverSdFiles.forEach { fname ->
+                  val isActive = dataset.fromRoverSd &&
+                    dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
+                  DropdownMenuItem(
+                    text = {
+                      Text(
+                        text = "[SD] $fname${if (isActive) " *" else ""}",
+                        color = if (isActive) Color(0xFF00FF7F) else Color(0xFFF8FAFC),
+                        fontFamily = FontFamily.Monospace
+                      )
+                    },
+                    onClick = {
+                      showFileSwitcher = false
+                      RoverSessionRepository.switchRoverWaypointFile(fname)
+                    }
+                  )
+                }
               }
-            },
-            colors = tonalColors,
-            contentPadding = compactPadding
-          ) { Text("WP Files", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+              localFiles.forEach { fname ->
+                val isActive = !dataset.fromRoverSd &&
+                  dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
+                DropdownMenuItem(
+                  text = {
+                    Text(
+                      text = "[PH] $fname${if (isActive) " *" else ""}",
+                      color = if (isActive) Color(0xFF00FF7F) else Color(0xFFF8FAFC),
+                      fontFamily = FontFamily.Monospace
+                    )
+                  },
+                  onClick = {
+                    showFileSwitcher = false
+                    RoverSessionRepository.loadLocalWaypointFile(fname)
+                  }
+                )
+              }
+              if (roverSdFiles.isEmpty() && localFiles.isEmpty()) {
+                DropdownMenuItem(
+                  text = { Text("No CSVs found yet", color = Color(0xFF94A3B8)) },
+                  onClick = { showFileSwitcher = false }
+                )
+              }
+            }
+          }
 
           OutlinedButton(
             onClick = { importLauncher.launch(arrayOf("*/*")) },
@@ -887,53 +946,6 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
                 colors = tonalColors,
                 contentPadding = compactPadding
               ) { Text(fmt.name, maxLines = 1, softWrap = false) }
-            }
-          }
-        }
-
-        if (showFileSwitcher) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            if (conn.phase == FicConnectionPhase.CONNECTED) {
-              roverSdFiles.forEach { fname ->
-                val isActive = dataset.fromRoverSd &&
-                  dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
-                FilterChip(
-                  selected = isActive,
-                  onClick = {
-                    showFileSwitcher = false
-                    RoverSessionRepository.switchRoverWaypointFile(fname)
-                  },
-                  colors = chipColors,
-                  label = { Text("SD:$fname", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
-                )
-              }
-            }
-            localFiles.forEach { fname ->
-              val isActive = !dataset.fromRoverSd &&
-                dataset.name.substringAfterLast('/').equals(fname, ignoreCase = true)
-              FilterChip(
-                selected = isActive,
-                onClick = {
-                  showFileSwitcher = false
-                  RoverSessionRepository.loadLocalWaypointFile(fname)
-                },
-                colors = chipColors,
-                label = { Text("PH:$fname", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) }
-              )
-            }
-            if (roverSdFiles.isEmpty() && localFiles.isEmpty()) {
-              Text(
-                text = "No saved CSV files yet - Import or Pull CSV",
-                color = Color(0xFF94A3B8),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(vertical = 4.dp)
-              )
             }
           }
         }

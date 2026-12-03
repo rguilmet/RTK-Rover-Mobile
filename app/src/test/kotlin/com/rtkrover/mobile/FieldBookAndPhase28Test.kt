@@ -1,6 +1,7 @@
 package com.rtkrover.mobile
 
 import com.rtkrover.mobile.fieldbook.FieldBookInterop
+import com.rtkrover.mobile.fieldbook.RoverSurveyPresets
 import com.rtkrover.mobile.fieldbook.SurveyResultEvent
 import com.rtkrover.mobile.fieldbook.SurveyedPinRecord
 import com.rtkrover.mobile.gis.SurveyDataset
@@ -90,5 +91,24 @@ class FieldBookAndPhase28Test {
     assertEquals(2, parsed.boundaryVertices.size)
     assertEquals(0, parsed.waypoints[2].polyOrder)
     assertEquals("Corner 1", parsed.waypoints[0].notes)
+  }
+
+  @Test
+  fun roverSurveyPresetsMatchTile1AndOptionAPrefixRule() {
+    assertEquals(10, RoverSurveyPresets.PREFIXES.size)
+    assertEquals("<DERIVED>", RoverSurveyPresets.PREFIXES.first())
+    assertEquals("WP", RoverSurveyPresets.PREFIXES.last())
+    assertEquals(12, RoverSurveyPresets.NOTE_TAGS.size)
+    assertEquals("(No Tag)", RoverSurveyPresets.NOTE_TAGS.first())
+
+    // Option A: <DERIVED> stays sticky when Note Tag changes
+    assertEquals("<DERIVED>", RoverSurveyPresets.resolvePrefixForNoteTag("<DERIVED>", "Found Iron Pipe"))
+    // Non-derived prefix updates to match Pin/Note tag
+    assertEquals("PIPE", RoverSurveyPresets.resolvePrefixForNoteTag("PIN", "Found Iron Pipe"))
+    assertEquals("MONUMENT", RoverSurveyPresets.resolvePrefixForNoteTag("PIPE", "Found Stone Mon"))
+    assertEquals("STAKE", RoverSurveyPresets.resolvePrefixForNoteTag("MONUMENT", "Set Temp Flag"))
+    assertEquals("WP", RoverSurveyPresets.resolvePrefixForNoteTag("STAKE", "NO PIN - Search Pt"))
+    assertEquals("", RoverSurveyPresets.wireNoteForTag("(No Tag)", ""))
+    assertEquals("Found Iron Pipe", RoverSurveyPresets.wireNoteForTag("Found Iron Pipe", ""))
   }
 }
