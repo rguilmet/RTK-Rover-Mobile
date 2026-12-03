@@ -58,9 +58,9 @@ private fun queryImportDisplayName(context: Context, uri: Uri): String {
 }
 
 /**
- * Shared always-visible bottom action bar across GIS (`Map`) and NAV (`Guide`) tabs:
- * Map layer cycler (per-tab), system-wide waypoint file selector, A:HERE/A:DEED anchor toggle,
- * SET A, SWAP A<->B, Import GIS/MBT, and Export.
+ * Shared always-visible bottom action bar across GIS (`Map`) and NAV (`Guide`) tabs
+ * ordered by field frequency of use: Map layer cycler (per-tab), `SWAP A<->B`,
+ * `A:DEED`/`A:HERE`, `SET A`, system-wide Waypoints file selector, `Import GIS/MBT`, and `Export`.
  */
 @Composable
 fun SharedNavMapActionBar(
@@ -186,7 +186,46 @@ fun SharedNavMapActionBar(
         ) { Text(activeLayer.label, maxLines = 1, softWrap = false) }
       }
 
-      // 2. System-wide Waypoint File Selector Dropdown
+      // 2. SWAP A<->B
+      FilledTonalButton(
+        onClick = { RoverSessionRepository.swapLineEnds() },
+        enabled = hasLineEnds,
+        shape = RoverButtonShape,
+        colors = tonalColors,
+        contentPadding = compactPadding
+      ) { Text("SWAP A<->B", maxLines = 1, softWrap = false) }
+
+      // 3. Active Anchor Mode Toggle (A:DEED / A:HERE)
+      FilledTonalButton(
+        onClick = { RoverSessionRepository.toggleAnchorMode() },
+        enabled = target.pointB != null,
+        shape = RoverButtonShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+          containerColor = if (target.fromHere) Color(0xFFB45309) else Color(0xFF1E3A5F),
+          contentColor = Color.White,
+          disabledContainerColor = Color(0xFF1B2636),
+          disabledContentColor = Color(0xFF94A3B8)
+        ),
+        contentPadding = compactPadding
+      ) {
+        Text(
+          text = if (target.fromHere) "A:HERE" else "A:DEED",
+          maxLines = 1,
+          softWrap = false
+        )
+      }
+
+      // 4. SET A (drop A:HERE anchor at current ground tip)
+      OutlinedButton(
+        onClick = { RoverSessionRepository.reanchorHereNow() },
+        enabled = target.pointB != null,
+        shape = RoverButtonShape,
+        colors = outlinedColors,
+        border = btnBorder,
+        contentPadding = compactPadding
+      ) { Text("SET A", maxLines = 1, softWrap = false) }
+
+      // 5. System-wide Waypoint File Selector Dropdown
       Box {
         FilledTonalButton(
           onClick = {
@@ -262,45 +301,6 @@ fun SharedNavMapActionBar(
           }
         }
       }
-
-      // 3. Active Anchor Mode Toggle (A:HERE / A:DEED)
-      FilledTonalButton(
-        onClick = { RoverSessionRepository.toggleAnchorMode() },
-        enabled = target.pointB != null,
-        shape = RoverButtonShape,
-        colors = ButtonDefaults.filledTonalButtonColors(
-          containerColor = if (target.fromHere) Color(0xFFB45309) else Color(0xFF1E3A5F),
-          contentColor = Color.White,
-          disabledContainerColor = Color(0xFF1B2636),
-          disabledContentColor = Color(0xFF94A3B8)
-        ),
-        contentPadding = compactPadding
-      ) {
-        Text(
-          text = if (target.fromHere) "A:HERE" else "A:DEED",
-          maxLines = 1,
-          softWrap = false
-        )
-      }
-
-      // 4. SET A (drop A:HERE anchor at current ground tip)
-      OutlinedButton(
-        onClick = { RoverSessionRepository.reanchorHereNow() },
-        enabled = target.pointB != null,
-        shape = RoverButtonShape,
-        colors = outlinedColors,
-        border = btnBorder,
-        contentPadding = compactPadding
-      ) { Text("SET A", maxLines = 1, softWrap = false) }
-
-      // 5. SWAP A<->B
-      FilledTonalButton(
-        onClick = { RoverSessionRepository.swapLineEnds() },
-        enabled = hasLineEnds,
-        shape = RoverButtonShape,
-        colors = tonalColors,
-        contentPadding = compactPadding
-      ) { Text("SWAP A<->B", maxLines = 1, softWrap = false) }
 
       // 6. Import GIS/MBT
       OutlinedButton(

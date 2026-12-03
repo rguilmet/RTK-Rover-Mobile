@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.5.8] - 2026-12-03
+### Changed
+- **Expanded `Guide` (`NAV`) Canvas, Top-Right Mode Pill & `<` / `>` Waypoint Indexing (`GuidanceScreen.kt`, `RoverCompanionService.kt`):**
+  - Expanded the `NAV` navigation canvas tile to fill vertical space freed when audio controls moved to `Setup`, anchoring the target metrics card neatly above `SharedNavMapActionBar` with uniform spacing.
+  - Moved the `LINE-UP` / `BULLSEYE` pill to the top-right corner of the navigation canvas tile.
+  - Added `<` (Prev) and `>` (Next) waypoint stepping buttons flanking the `A -> B` marquee header on `Guide`, wrapping cleanly across active dataset waypoints (`0x84` / `0x83` / `0x82`).
+- **Frequency-Ordered `Map` & `Guide` Bottom Action Bar (`SharedNavMapActionBar.kt`):**
+  - Reordered the shared action bar to: `CAD/SAT/OSM/MBTILE`, `SWAP A<->B`, `A:DEED`/`A:HERE`, `SET A`, `<filename> v` Waypoints, `Import GIS/MBT`, and `Export v`.
+
 ## [v0.5.7] - 2026-12-03
 ### Fixed & Changed
 - **Fix `Stake Line (DEED)` Overwrite Race (`RoverCompanionService.kt`):**

@@ -4,17 +4,21 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +52,7 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.GeodesicNavEngine
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -605,6 +610,7 @@ fun GuidanceScreen() {
 
   val telem by RoverSessionRepository.telemetry.collectAsState()
   val guidance by RoverSessionRepository.activeGuidance.collectAsState()
+  val dataset by RoverSessionRepository.dataset.collectAsState()
   val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
   val navMapLayer by RoverSessionRepository.navMapLayer.collectAsState()
   val tileVer by RoverSessionRepository.tileManager.tileVersion.collectAsState()
@@ -637,15 +643,19 @@ fun GuidanceScreen() {
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth()
-        .padding(8.dp)
-        .verticalScroll(rememberScrollState()),
+        .padding(8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-    // 1. TOP CARD (Directly below persistent header): Unified Nav Guidance Canvas
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101720))) {
+    // 1. TOP CARD (Directly below persistent header): Expanded Unified Nav Guidance Canvas
+    Card(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth(),
+      colors = CardDefaults.cardColors(containerColor = Color(0xFF101720))
+    ) {
       Column(
         modifier = Modifier
-          .fillMaxWidth()
+          .fillMaxSize()
           .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
@@ -660,10 +670,13 @@ fun GuidanceScreen() {
             style = MaterialTheme.typography.titleLarge
           )
           Spacer(Modifier.height(6.dp))
-          Canvas(
+          Box(
             modifier = Modifier
+              .weight(1f)
               .fillMaxWidth()
-              .height(300.dp)
+          ) {
+          Canvas(
+            modifier = Modifier.fillMaxSize()
           ) {
             @Suppress("UNUSED_EXPRESSION")
             tileVer
@@ -752,6 +765,25 @@ fun GuidanceScreen() {
             drawContext.canvas.nativeCanvas.drawText("B", c.x + 10.dp.toPx(), c.y - 6.dp.toPx(), markerPaint)
             drawContext.canvas.nativeCanvas.drawText("R", rx + 11.dp.toPx(), ry + 12.dp.toPx(), markerPaint)
           }
+            Surface(
+              color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
+              shape = MaterialTheme.shapes.small,
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+            ) {
+              Text(
+                text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall
+              )
+            }
+          }
+          Spacer(Modifier.height(4.dp))
           Text(
             text = String.format(
               Locale.US,
@@ -783,10 +815,13 @@ fun GuidanceScreen() {
             style = MaterialTheme.typography.titleLarge
           )
           Spacer(Modifier.height(6.dp))
-          Canvas(
+          Box(
             modifier = Modifier
+              .weight(1f)
               .fillMaxWidth()
-              .height(320.dp)
+          ) {
+          Canvas(
+            modifier = Modifier.fillMaxSize()
           ) {
             @Suppress("UNUSED_EXPRESSION")
             tileVer
@@ -1140,6 +1175,25 @@ fun GuidanceScreen() {
               }
             }
           }
+            Surface(
+              color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
+              shape = MaterialTheme.shapes.small,
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+            ) {
+              Text(
+                text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall
+              )
+            }
+          }
+          Spacer(Modifier.height(4.dp))
           Text(
             text = if (tgtGuide != null) {
               "Brg ${String.format(Locale.US, "%.1f", tgtGuide.bearingDeg)} deg | Hdg ${String.format(Locale.US, "%.1f", telem?.trueHdgDeg ?: 0f)} deg"
@@ -1158,14 +1212,35 @@ fun GuidanceScreen() {
       }
     }
 
-    // 2. BOTTOM METRICS & CONTROLS (Directly below Nav screen, above bottom tab bar)
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
+    // 2. BOTTOM METRICS & WAYPOINT INDEXER (Directly above SharedNavMapActionBar)
+    Card(
+      modifier = Modifier.fillMaxWidth(),
+      colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))
+    ) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val wpNavColors = ButtonDefaults.filledTonalButtonColors(
+          containerColor = Color(0xFF1E3A5F),
+          contentColor = Color.White,
+          disabledContainerColor = Color(0xFF1B2636),
+          disabledContentColor = Color(0xFF64748B)
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
+          FilledTonalButton(
+            onClick = { RoverSessionRepository.stepWaypoint(-1) },
+            enabled = dataset.waypoints.size > 1,
+            shape = RoverButtonShape,
+            colors = wpNavColors,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            modifier = Modifier
+              .heightIn(min = 32.dp)
+              .widthIn(min = 36.dp)
+          ) {
+            Text("<", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+          }
           val targetHeader = if (target.fromHere) {
             "A: HERE  ->  B: ${target.labelB}"
           } else {
@@ -1180,22 +1255,20 @@ fun GuidanceScreen() {
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier
               .weight(1f)
-              .padding(end = 8.dp)
+              .padding(horizontal = 8.dp)
               .basicMarquee(iterations = Int.MAX_VALUE)
           )
-          Surface(
-            color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
-            shape = MaterialTheme.shapes.small
+          FilledTonalButton(
+            onClick = { RoverSessionRepository.stepWaypoint(+1) },
+            enabled = dataset.waypoints.size > 1,
+            shape = RoverButtonShape,
+            colors = wpNavColors,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            modifier = Modifier
+              .heightIn(min = 32.dp)
+              .widthIn(min = 36.dp)
           ) {
-            Text(
-              text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
-              color = Color.White,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-              style = MaterialTheme.typography.labelSmall
-            )
+            Text(">", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
           }
         }
 

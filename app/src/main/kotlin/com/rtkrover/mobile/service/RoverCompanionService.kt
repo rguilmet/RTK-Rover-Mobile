@@ -58,6 +58,12 @@ enum class StakeoutKind {
   REMOTE_LINE
 }
 
+internal fun resolveNextWaypointIndex(currentIdx: Int, count: Int, delta: Int): Int {
+  if (count <= 0) return -1
+  if (currentIdx !in 0 until count) return if (delta >= 0) 0 else count - 1
+  return ((currentIdx + delta) % count + count) % count
+}
+
 data class ActiveStakeoutTarget(
   val kind: StakeoutKind = StakeoutKind.NONE,
   val pointA: SurveyWaypoint? = null,
@@ -559,6 +565,43 @@ object RoverSessionRepository {
           .onFailure { appendLog("STAKE", "0x82 failed: ${it.message}") }
       }
     }
+  }
+
+  /**
+   * Steps forward/backward through the active dataset waypoints, preserving `A: DEED`
+   * boundary segments when stepping while in DEED anchor mode.
+   */
+  fun stepWaypoint(delta: Int) {
+    val wps = _dataset.value.waypoints
+    if (wps.isEmpty()) return
+    val cur = _activeGuidance.value.activeTarget
+    val curB = cur.pointB
+    val curIdx = if (curB == null) {
+      -1
+    } else {
+      val exactMatch = wps.indexOfFirst { it.csvIndex == curB.csvIndex && it.label == curB.label }
+      if (exactMatch >= 0) {
+        exactMatch
+      } else {
+        val coordMatch = wps.indexOfFirst {
+          it.label == curB.label &&
+            abs(it.latitude - curB.latitude) < 1e-7 &&
+            abs(it.longitude - curB.longitude) < 1e-7
+        }
+        if (coordMatch >= 0) coordMatch else wps.indexOfFirst { it.label == curB.label }
+      }
+    }
+    val nextIdx = resolveNextWaypointIndex(curIdx, wps.size, delta)
+    if (nextIdx !in wps.indices) return
+    val nextWp = wps[nextIdx]
+    if (!cur.fromHere && curB != null) {
+      val deedA = findPreviousBoundaryVertex(nextWp)
+      if (deedA != null && (deedA.latitude != nextWp.latitude || deedA.longitude != nextWp.longitude)) {
+        stakeLine(deedA, nextWp)
+        return
+      }
+    }
+    stakePoint(nextWp)
   }
 
   fun stakeLine(pointA: SurveyWaypoint, pointB: SurveyWaypoint) {

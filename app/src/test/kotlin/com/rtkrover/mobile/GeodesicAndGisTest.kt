@@ -5,6 +5,7 @@ import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.WebMercator
 import com.rtkrover.mobile.nav.BullseyeHysteresis
 import com.rtkrover.mobile.nav.GeodesicNavEngine
+import com.rtkrover.mobile.service.resolveNextWaypointIndex
 import com.rtkrover.mobile.ui.NavMapCameraStabilizer
 import com.rtkrover.mobile.ui.NavPositionSmoother
 import com.rtkrover.mobile.ui.VerticalLegKind
@@ -366,5 +367,16 @@ class GeodesicAndGisTest {
     val c3 = c2.nextLayer()
     assertEquals("MBTILE", c3.label)
     assertEquals(BaseMapLayer.DARK_CAD, c3.nextLayer())
+  }
+
+  @Test
+  fun resolveNextWaypointIndexWrapsCleanly() {
+    assertEquals(-1, resolveNextWaypointIndex(0, 0, +1))
+    assertEquals(0, resolveNextWaypointIndex(-1, 5, +1))
+    assertEquals(4, resolveNextWaypointIndex(-1, 5, -1))
+    assertEquals(1, resolveNextWaypointIndex(0, 5, +1))
+    assertEquals(0, resolveNextWaypointIndex(4, 5, +1))
+    assertEquals(4, resolveNextWaypointIndex(0, 5, -1))
+    assertEquals(3, resolveNextWaypointIndex(4, 5, -1))
   }
 }
