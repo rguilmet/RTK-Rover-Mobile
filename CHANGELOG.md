@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.5.7] - 2026-12-03
+### Fixed & Changed
+- **Fix `Stake Line (DEED)` Overwrite Race (`RoverCompanionService.kt`):**
+  - Updated `pullActiveCsvFromRover(..., preserveActiveTarget = true)` for automatic BLE connect CSV pulls so an incoming SD download no longer overwrites an already-selected `REMOTE_LINE` (`A:DEED`) target with `A:HERE` when switching to the `Guide` (`NAV`) tab.
+- **Surveying Compass Dial & Synchronized Tare / Mag Cal Controls (`CompassLevelScreen.kt`, `RoverProtocol.kt`):**
+  - Upgraded the Compass bezel with 5/15/30-deg graduations, rotating degree numerals, 8-point shaded compass rose star, 12 o'clock green lubber triangle, and a recessed glass bubble level with specular highlight.
+  - Decoded `levelTareActive` (flags bit 5), `magCalCollecting` (bit 6), `magCalValid` (bit 7), and `magCalPct` (`byte[46]`) from the Rover's `0x81` telemetry stream.
+  - Removed the `Level & Magnetometer Calibration (0x89)` header label, synchronized `TARE LEVEL` <-> `RESET TARE` (`0x89` `tare_reset`) and `CAL MAG` <-> `CANCEL CAL` into two state-driven buttons, and added a live `LinearProgressIndicator` calibration progress bar.
+
 ## [v0.5.6] - 2026-12-03
 ### Changed
 - **Shared Always-Visible `Map` & `Guide` Bottom Action Bar (`SharedNavMapActionBar.kt`):**

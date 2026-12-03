@@ -258,7 +258,7 @@ object RoverSessionRepository {
             val normalizedWpFile = "/" + rawWpFile.removePrefix("/")
             if (normalizedWpFile != lastAutoPulledRoverFile) {
               lastAutoPulledRoverFile = normalizedWpFile
-              pullActiveCsvFromRover(normalizedWpFile)
+              pullActiveCsvFromRover(normalizedWpFile, preserveActiveTarget = true)
               refreshRoverSdWaypointFiles()
             }
           }
@@ -338,7 +338,10 @@ object RoverSessionRepository {
     }
   }
 
-  fun pullActiveCsvFromRover(explicitFile: String? = null) {
+  fun pullActiveCsvFromRover(
+    explicitFile: String? = null,
+    preserveActiveTarget: Boolean = false
+  ) {
     val rt = bleClient.instrumentState.value.runtime
     val wpFile = explicitFile?.trim()?.ifBlank { null }
       ?: (rt["wp_file"] as? String)?.trim()?.ifBlank { null }
@@ -356,11 +359,16 @@ object RoverSessionRepository {
             prefs.edit().putString("last_dataset_file", baseName).apply()
             refreshLocalWaypointFiles()
           }
-          val activeIdx = (bleClient.instrumentState.value.runtime["wp_idx"] as? Number)?.toInt() ?: 0
-          if (activeIdx in ds.waypoints.indices) {
-            setLocalStakePoint(ds.waypoints[activeIdx], StakeoutKind.CSV_POINT)
-          } else if (ds.waypoints.isNotEmpty()) {
-            setLocalStakePoint(ds.waypoints.first(), StakeoutKind.CSV_POINT)
+          val curTarget = _activeGuidance.value.activeTarget
+          val keepRemote = preserveActiveTarget &&
+            (curTarget.kind == StakeoutKind.REMOTE_LINE || curTarget.kind == StakeoutKind.REMOTE_POINT)
+          if (!keepRemote) {
+            val activeIdx = (bleClient.instrumentState.value.runtime["wp_idx"] as? Number)?.toInt() ?: 0
+            if (activeIdx in ds.waypoints.indices) {
+              setLocalStakePoint(ds.waypoints[activeIdx], StakeoutKind.CSV_POINT)
+            } else if (ds.waypoints.isNotEmpty()) {
+              setLocalStakePoint(ds.waypoints.first(), StakeoutKind.CSV_POINT)
+            }
           }
           appendLog("GIS", "Pulled $wpFile (${ds.waypoints.size} pts)")
         }

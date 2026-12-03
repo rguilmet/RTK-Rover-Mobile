@@ -1,6 +1,5 @@
 package com.rtkrover.mobile.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,12 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,13 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fic.ble.sdk.FicConnectionPhase
 import com.rtkrover.mobile.service.RoverSessionRepository
 import com.rtkrover.mobile.ui.theme.RoverButtonShape
@@ -43,12 +46,18 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-private val COMPASS_LABELS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-private val COMPASS_ANGLES_DEG = listOf(0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f)
+private val CARDINAL_MAP = mapOf(
+  0 to "N",
+  90 to "E",
+  180 to "S",
+  270 to "W"
+)
+
+private val INTERCARDINAL_ANGLES = listOf(45 to "NE", 135 to "SE", 225 to "SW", 315 to "NW")
 
 /**
- * Dedicated Course-Up Dual-Antenna Compass Ring & 2D Pole Plumb Bubble Level
- * mirroring Rover `Tile 3` (`ui_tile3_compass.c`).
+ * Course-up dual-antenna precision compass bezel + integrated 2D pole plumb bubble level
+ * with Rover-synchronized TARE LEVEL / RESET TARE and CAL MAG / CANCEL CAL + progress bar.
  */
 @Composable
 fun CompassLevelScreen() {
@@ -56,6 +65,7 @@ fun CompassLevelScreen() {
   RoverSessionRepository.ensureInitialized(context)
 
   val conn by RoverSessionRepository.bleClient.connectionState.collectAsState()
+  val inst by RoverSessionRepository.bleClient.instrumentState.collectAsState()
   val telem by RoverSessionRepository.telemetry.collectAsState()
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
 
@@ -68,24 +78,24 @@ fun CompassLevelScreen() {
   val blPitchDeg = t?.blPitchDeg ?: 0f
   val tiltMag = hypot(pitchDeg.toDouble(), rollDeg.toDouble()).toFloat()
 
+  val levelTareActive = t?.levelTareActive ?: (inst.runtime["level_tare_active"] as? Boolean ?: false)
+  val magCalCollecting = t?.magCalCollecting ?: (inst.runtime["mag_cal_active"] as? Boolean ?: false)
+  val magCalValid = t?.magCalValid ?: false
+  val magCalPct = (t?.magCalPct ?: 0).coerceIn(0, 100)
+
   val bubbleCol = when {
     tiltMag < 2.0f -> Color(0xFF00FF44)
     tiltMag < 5.0f -> Color(0xFFFFB300)
     else -> Color(0xFFFF5252)
   }
 
-  val btnPad = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+  val btnPad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
   val tonalColors = ButtonDefaults.filledTonalButtonColors(
     containerColor = Color(0xFF1E3A5F),
     contentColor = Color.White,
     disabledContainerColor = Color(0xFF1B2636),
     disabledContentColor = Color(0xFF94A3B8)
   )
-  val outlinedColors = ButtonDefaults.outlinedButtonColors(
-    contentColor = Color(0xFFF8FAFC),
-    disabledContentColor = Color(0xFF94A3B8)
-  )
-  val btnBorder = BorderStroke(1.dp, Color(0xFF64748B))
 
   Column(
     modifier = Modifier
@@ -95,7 +105,7 @@ fun CompassLevelScreen() {
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
-    // 1. Heading & Baseline Card + Course-Up Rotating Compass Ring / Bubble Level Canvas
+    // 1. Heading & Baseline Card + Precision Course-Up Surveying Compass & Bubble Level
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101720))) {
       Column(
         modifier = Modifier
@@ -138,86 +148,177 @@ fun CompassLevelScreen() {
           overflow = TextOverflow.Ellipsis
         )
 
-        Text(
-          text = "^ HDG (Course-Up)",
-          color = Color(0xFF00FF88),
-          fontWeight = FontWeight.Bold,
-          style = MaterialTheme.typography.labelSmall
-        )
-
         Canvas(
           modifier = Modifier
             .fillMaxWidth()
-            .height(270.dp)
+            .height(310.dp)
         ) {
-          val c = Offset(size.width * 0.5f, size.height * 0.5f)
-          val outerR = minOf(size.width, size.height) * 0.46f
+          val c = Offset(size.width * 0.5f, size.height * 0.5f + 4.dp.toPx())
+          val outerR = minOf(size.width, size.height) * 0.45f
+          val trackR = outerR * 0.87f
+          val innerR = outerR * 0.56f
 
-          // Outer dark-emerald level dial matching Rover Tile 3
-          drawCircle(Color(0xFF1A2421), radius = outerR, center = c)
-          drawCircle(Color(0xFF3B6E5C), radius = outerR, center = c, style = Stroke(4f))
+          // Outer metallic compass bezel
+          drawCircle(Color(0xFF0B131E), radius = outerR, center = c)
+          drawCircle(Color(0xFF475569), radius = outerR, center = c, style = Stroke(width = 2.5.dp.toPx()))
+          drawCircle(Color(0xFF334155), radius = trackR, center = c, style = Stroke(width = 1.dp.toPx()))
 
-          // 5 deg intermediate ring + 2 deg inner plumb bullseye ring
-          drawCircle(Color(0xFF2B4C40), radius = outerR * 0.50f, center = c, style = Stroke(2f))
-          drawCircle(Color.White, radius = outerR * 0.20f, center = c, style = Stroke(3f))
+          // Fixed 12 o'clock lubber triangle (course-up index)
+          val lubberTipY = c.y - outerR + 3.dp.toPx()
+          val lubberBaseY = c.y - outerR - 8.dp.toPx()
+          val lubberHalfW = 6.dp.toPx()
+          val lubberPath = Path().apply {
+            moveTo(c.x, lubberTipY)
+            lineTo(c.x - lubberHalfW, lubberBaseY)
+            lineTo(c.x + lubberHalfW, lubberBaseY)
+            close()
+          }
+          drawPath(lubberPath, color = Color(0xFF00FF88))
 
-          // Crosshairs
-          drawLine(Color(0xFF284339), Offset(c.x - outerR, c.y), Offset(c.x + outerR, c.y), 2f)
-          drawLine(Color(0xFF284339), Offset(c.x, c.y - outerR), Offset(c.x, c.y + outerR), 2f)
+          // Rotating 8-point compass rose rays behind inner glass well
+          withTransform({
+            rotate(degrees = -hdgDeg, pivot = c)
+          }) {
+            for (k in 0 until 8) {
+              val ang = k * (PI / 4.0)
+              val sideAngL = ang - 0.14
+              val sideAngR = ang + 0.14
+              val tipLen = if (k % 2 == 0) trackR * 0.94f else innerR * 1.24f
+              val midLen = innerR * 1.05f
+              val tip = Offset(c.x + (sin(ang) * tipLen).toFloat(), c.y - (cos(ang) * tipLen).toFloat())
+              val shoulderL = Offset(c.x + (sin(sideAngL) * midLen).toFloat(), c.y - (cos(sideAngL) * midLen).toFloat())
+              val shoulderR = Offset(c.x + (sin(sideAngR) * midLen).toFloat(), c.y - (cos(sideAngR) * midLen).toFloat())
 
-          // Fixed 12 o'clock course-up tick mark
-          drawLine(
-            color = Color(0xFF00FF88),
-            start = Offset(c.x, c.y - outerR - 8f),
-            end = Offset(c.x, c.y - outerR + 8f),
-            strokeWidth = 5f
-          )
+              val leftPath = Path().apply {
+                moveTo(c.x, c.y)
+                lineTo(shoulderL.x, shoulderL.y)
+                lineTo(tip.x, tip.y)
+                close()
+              }
+              val rightPath = Path().apply {
+                moveTo(c.x, c.y)
+                lineTo(tip.x, tip.y)
+                lineTo(shoulderR.x, shoulderR.y)
+                close()
+              }
+              when {
+                k == 0 -> {
+                  drawPath(leftPath, color = Color(0xFFEF4444))
+                  drawPath(rightPath, color = Color(0xFF991B1B))
+                }
+                k % 2 == 0 -> {
+                  drawPath(leftPath, color = Color(0xFF64748B))
+                  drawPath(rightPath, color = Color(0xFF334155))
+                }
+                else -> {
+                  drawPath(leftPath, color = Color(0xFF334155))
+                  drawPath(rightPath, color = Color(0xFF1E293B))
+                }
+              }
+            }
+          }
 
-          // Rotating 8-point Compass Ring (Course-Up: angle = cardinalDeg - hdgDeg)
-          val ringR = outerR * 0.84f
-          val redPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.rgb(0xEF, 0x44, 0x44)
-            textSize = 32f
+          // Rotating 5-deg / 15-deg / 30-deg bezel graduation ticks
+          for (deg in 0 until 360 step 5) {
+            val relRad = ((deg - hdgDeg) * PI / 180.0)
+            val ux = sin(relRad).toFloat()
+            val uy = -cos(relRad).toFloat()
+            val isMajor = (deg % 30 == 0)
+            val isMed = (deg % 15 == 0)
+            val rIn = when {
+              isMajor -> outerR * 0.88f
+              isMed -> outerR * 0.91f
+              else -> outerR * 0.94f
+            }
+            val tickCol = when {
+              deg == 0 -> Color(0xFFEF4444)
+              isMajor -> Color(0xFFE2E8F0)
+              isMed -> Color(0xFF94A3B8)
+              else -> Color(0xFF475569)
+            }
+            val tickSw = if (isMajor) 2.dp.toPx() else 1.1.dp.toPx()
+            drawLine(
+              color = tickCol,
+              start = Offset(c.x + ux * rIn, c.y + uy * rIn),
+              end = Offset(c.x + ux * outerR, c.y + uy * outerR),
+              strokeWidth = tickSw
+            )
+          }
+
+          val northPaint = android.graphics.Paint().apply {
+            color = 0xFFEF4444.toInt()
+            textSize = 16.sp.toPx()
             isFakeBoldText = true
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
+            setShadowLayer(4f, 1f, 1f, android.graphics.Color.BLACK)
           }
           val cardPaint = android.graphics.Paint().apply {
             color = android.graphics.Color.WHITE
-            textSize = 27f
+            textSize = 14.sp.toPx()
+            isFakeBoldText = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+            setShadowLayer(4f, 1f, 1f, android.graphics.Color.BLACK)
+          }
+          val degNumPaint = android.graphics.Paint().apply {
+            color = 0xFFCBD5E1.toInt()
+            textSize = 10.sp.toPx()
             isFakeBoldText = true
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
           }
           val interPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.rgb(0x94, 0xA3, 0xB8)
-            textSize = 24f
+            color = 0xFF94A3B8.toInt()
+            textSize = 9.5.sp.toPx()
+            isFakeBoldText = true
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
           }
 
-          for (i in COMPASS_LABELS.indices) {
-            val relRad = ((COMPASS_ANGLES_DEG[i] - hdgDeg) * PI / 180.0)
-            val lx = c.x + (sin(relRad) * ringR).toFloat()
-            val ly = c.y - (cos(relRad) * ringR).toFloat()
+          // Cardinals + 30 deg numeric bezel labels
+          val labelR = outerR * 0.74f
+          for (deg in 0 until 360 step 30) {
+            val relRad = ((deg - hdgDeg) * PI / 180.0)
+            val lx = c.x + (sin(relRad) * labelR).toFloat()
+            val ly = c.y - (cos(relRad) * labelR).toFloat()
+            val card = CARDINAL_MAP[deg]
             val paint = when {
-              i == 0 -> redPaint
-              i % 2 == 0 -> cardPaint
-              else -> interPaint
+              deg == 0 -> northPaint
+              card != null -> cardPaint
+              else -> degNumPaint
             }
+            val text = card ?: deg.toString()
             val fm = paint.fontMetrics
-            val baselineOffset = -(fm.ascent + fm.descent) * 0.5f
-            drawContext.canvas.nativeCanvas.drawText(COMPASS_LABELS[i], lx, ly + baselineOffset, paint)
+            drawContext.canvas.nativeCanvas.drawText(text, lx, ly - (fm.ascent + fm.descent) * 0.5f, paint)
           }
 
-          // Live Plumb Bubble Dot (10 deg full radius)
-          val pxPerDeg = outerR / 10f
+          // Subtle intercardinals (NE, SE, SW, NW)
+          val interR = outerR * 0.67f
+          for ((deg, lbl) in INTERCARDINAL_ANGLES) {
+            val relRad = ((deg - hdgDeg) * PI / 180.0)
+            val lx = c.x + (sin(relRad) * interR).toFloat()
+            val ly = c.y - (cos(relRad) * interR).toFloat()
+            val fm = interPaint.fontMetrics
+            drawContext.canvas.nativeCanvas.drawText(lbl, lx, ly - (fm.ascent + fm.descent) * 0.5f, interPaint)
+          }
+
+          // Inner recessed dark-emerald glass plumb bubble well (10 deg full radius)
+          drawCircle(Color(0xFF16211E), radius = innerR, center = c)
+          drawCircle(Color(0xFF3B6E5C), radius = innerR, center = c, style = Stroke(width = 2.dp.toPx()))
+          drawCircle(Color(0xFF2B4C40), radius = innerR * 0.50f, center = c, style = Stroke(width = 1.25.dp.toPx()))
+          drawCircle(Color.White, radius = innerR * 0.22f, center = c, style = Stroke(width = 2.dp.toPx()))
+          drawLine(Color(0xFF284339), Offset(c.x - innerR, c.y), Offset(c.x + innerR, c.y), 1.25.dp.toPx())
+          drawLine(Color(0xFF284339), Offset(c.x, c.y - innerR), Offset(c.x, c.y + innerR), 1.25.dp.toPx())
+
+          // Live plumb bubble with highlight
+          val pxPerDeg = innerR / 10f
           val rawBx = c.x + rollDeg * pxPerDeg
           val rawBy = c.y - pitchDeg * pxPerDeg
           val dx = rawBx - c.x
           val dy = rawBy - c.y
           val magPx = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-          val maxTravel = outerR * 0.88f
+          val maxTravel = innerR * 0.84f
           val bx: Float
           val by: Float
           if (magPx > maxTravel && magPx > 0.001f) {
@@ -228,8 +329,14 @@ fun CompassLevelScreen() {
             bx = rawBx
             by = rawBy
           }
-          drawCircle(Color.Black, radius = 16f, center = Offset(bx, by))
-          drawCircle(bubbleCol, radius = 13f, center = Offset(bx, by))
+          val bubbleR = 8.5.dp.toPx()
+          drawCircle(Color.Black, radius = bubbleR + 2.dp.toPx(), center = Offset(bx, by))
+          drawCircle(bubbleCol, radius = bubbleR, center = Offset(bx, by))
+          drawCircle(
+            color = Color(0xAAFFFFFF),
+            radius = 2.5.dp.toPx(),
+            center = Offset(bx - bubbleR * 0.32f, by - bubbleR * 0.32f)
+          )
         }
 
         Text(
@@ -251,38 +358,100 @@ fun CompassLevelScreen() {
       }
     }
 
-    // 2. Sensor Calibration Controls (0x89)
+    // 2. Synchronized Tare & Magnetometer Calibration Controls + Live Progress Bar
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151E29))) {
       Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Level & Magnetometer Calibration (0x89)", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
-        ScrollableActionRow(
-          edgeBgColor = Color(0xFF151E29),
-          horizontalSpacing = 8.dp
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.triggerSensorCal("tare") },
-            enabled = isConnected,
-            shape = RoverButtonShape,
-            colors = tonalColors,
-            contentPadding = btnPad
-          ) { Text("TARE LEVEL", maxLines = 1, softWrap = false) }
+          if (levelTareActive) {
+            Button(
+              onClick = { RoverSessionRepository.triggerSensorCal("tare_reset") },
+              enabled = isConnected,
+              shape = RoverButtonShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFB45309),
+                contentColor = Color.White,
+                disabledContainerColor = Color(0xFF243447),
+                disabledContentColor = Color(0xFFCBD5E1)
+              ),
+              contentPadding = btnPad,
+              modifier = Modifier.weight(1f)
+            ) { Text("RESET TARE", maxLines = 1, softWrap = false) }
+          } else {
+            FilledTonalButton(
+              onClick = { RoverSessionRepository.triggerSensorCal("tare") },
+              enabled = isConnected,
+              shape = RoverButtonShape,
+              colors = tonalColors,
+              contentPadding = btnPad,
+              modifier = Modifier.weight(1f)
+            ) { Text("TARE LEVEL", maxLines = 1, softWrap = false) }
+          }
 
-          FilledTonalButton(
-            onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_start_or_finish") },
-            enabled = isConnected,
-            shape = RoverButtonShape,
-            colors = tonalColors,
-            contentPadding = btnPad
-          ) { Text("CAL MAG", maxLines = 1, softWrap = false) }
+          if (magCalCollecting) {
+            Button(
+              onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_cancel") },
+              enabled = isConnected,
+              shape = RoverButtonShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFB91C1C),
+                contentColor = Color.White,
+                disabledContainerColor = Color(0xFF243447),
+                disabledContentColor = Color(0xFFCBD5E1)
+              ),
+              contentPadding = btnPad,
+              modifier = Modifier.weight(1f)
+            ) { Text("CANCEL CAL", maxLines = 1, softWrap = false) }
+          } else {
+            Button(
+              onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_start_or_finish") },
+              enabled = isConnected,
+              shape = RoverButtonShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = if (magCalValid) Color(0xFF0E6E3E) else Color(0xFF1E3A5F),
+                contentColor = Color.White,
+                disabledContainerColor = Color(0xFF243447),
+                disabledContentColor = Color(0xFFCBD5E1)
+              ),
+              contentPadding = btnPad,
+              modifier = Modifier.weight(1f)
+            ) { Text(if (magCalValid) "CAL MAG*" else "CAL MAG", maxLines = 1, softWrap = false) }
+          }
+        }
 
-          OutlinedButton(
-            onClick = { RoverSessionRepository.triggerSensorCal("mag_cal_cancel") },
-            enabled = isConnected,
-            shape = RoverButtonShape,
-            colors = outlinedColors,
-            border = btnBorder,
-            contentPadding = btnPad
-          ) { Text("Cancel Cal", maxLines = 1, softWrap = false) }
+        if (magCalCollecting) {
+          Text(
+            text = "Mag Calibration: $magCalPct%  (Rotate pole 360 deg)",
+            color = Color(0xFFFDE68A),
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+          LinearProgressIndicator(
+            progress = { magCalPct / 100f },
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(8.dp),
+            color = Color(0xFFF59E0B),
+            trackColor = Color(0xFF1E293B)
+          )
+        } else {
+          Text(
+            text = if (magCalValid) {
+              "Mag Cal: Calibrated (360 Ellipsoid)"
+            } else {
+              "Mag Cal: Ready - tap CAL MAG to calibrate"
+            },
+            color = if (magCalValid) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
         }
       }
     }

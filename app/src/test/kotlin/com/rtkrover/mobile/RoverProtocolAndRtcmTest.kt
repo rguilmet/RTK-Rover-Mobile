@@ -23,7 +23,8 @@ class RoverProtocolAndRtcmTest {
     b.putShort(7)                  // baseId
     b.putInt(12345)                // tipHeightMm -> 12.345m
     b.putInt(-450)                 // baroRelMm -> -0.450m
-    b.putShort(0)                  // reserved
+    b.put(75.toByte())             // magCalPct = 75%
+    b.put(0.toByte())              // reserved byte
     b.put(4.toByte())              // fixType = RTK FIX
     b.put(4.toByte())              // slaveFixType
     b.put(1.toByte())              // hdgSrc
@@ -34,7 +35,7 @@ class RoverProtocolAndRtcmTest {
     b.putShort((-125).toShort())   // blPitch = -1.25 deg
     b.putShort(350.toShort())      // beamPitch = 3.50 deg
     b.putShort((-50).toShort())    // beamRoll = -0.50 deg
-    b.put(0x1A.toByte())           // flags (baseValid | leverArm | hdgValid)
+    b.put(0xFA.toByte())           // flags (baseValid | leverArm | hdgValid | levelTare | magCalCollecting | magCalValid)
     b.putShort(14.toShort())       // hAcc = 0.014m
     b.putShort(21.toShort())       // vAcc = 0.021m
     b.putShort(12.toShort())       // diffAge = 1.2s
@@ -74,6 +75,10 @@ class RoverProtocolAndRtcmTest {
     assertTrue(tel.sdMounted)
     assertTrue(tel.recActive)
     assertTrue(tel.hdgValid)
+    assertEquals(75, tel.magCalPct)
+    assertTrue(tel.levelTareActive)
+    assertTrue(tel.magCalCollecting)
+    assertTrue(tel.magCalValid)
   }
 
   private fun buildRtcmFrame(msgType: Int, extraPayload: ByteArray = byteArrayOf(0x11, 0x22)): ByteArray {

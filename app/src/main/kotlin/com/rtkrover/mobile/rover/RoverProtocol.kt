@@ -52,13 +52,17 @@ data class RoverTelemetry(
   val pwrFlags: Int,
   val activeWpIdx: Int,
   val surveyPct: Int,
-  val sdFlags: Int
+  val sdFlags: Int,
+  val magCalPct: Int = 0
 ) {
   val magAnomaly: Boolean get() = (flags and (1 shl 0)) != 0
   val baseValid: Boolean get() = (flags and (1 shl 1)) != 0
   val slaveDimmed: Boolean get() = (flags and (1 shl 2)) != 0
   val leverArmApplied: Boolean get() = (flags and (1 shl 3)) != 0
   val hdgValid: Boolean get() = (flags and (1 shl 4)) != 0
+  val levelTareActive: Boolean get() = (flags and (1 shl 5)) != 0
+  val magCalCollecting: Boolean get() = (flags and (1 shl 6)) != 0
+  val magCalValid: Boolean get() = (flags and (1 shl 7)) != 0
 
   val vbusGood: Boolean get() = (pwrFlags and (1 shl 0)) != 0
   val isCharging: Boolean get() = (pwrFlags and (1 shl 1)) != 0
@@ -124,8 +128,9 @@ data class RoverTelemetry(
       val baseId = b.short.toInt() and 0xFFFF
       val tipHeightMm = b.int
       val baroRelMm = b.int
+      val magCalPct = (b.get().toInt() and 0xFF).coerceIn(0, 100)
       @Suppress("UNUSED_VARIABLE")
-      val reserved = b.short.toInt()
+      val reservedByte = b.get()
       val fixType = b.get().toInt() and 0xFF
       val slaveFixType = b.get().toInt() and 0xFF
       val hdgSrc = b.get().toInt() and 0xFF
@@ -185,7 +190,8 @@ data class RoverTelemetry(
         pwrFlags = pwrFlags,
         activeWpIdx = if (rawWpIdx == 0xFFFF) -1 else rawWpIdx,
         surveyPct = surveyPct,
-        sdFlags = sdFlags
+        sdFlags = sdFlags,
+        magCalPct = magCalPct
       )
     }
   }
