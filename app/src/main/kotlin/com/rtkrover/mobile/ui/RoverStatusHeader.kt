@@ -90,8 +90,11 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
   val useImperial by RoverSessionRepository.useImperialUnits.collectAsState()
 
   val t = telem
+  val isPhone = t?.isPhoneSource == true
   val masterColor = when {
     t == null && bleState.phase != FicConnectionPhase.CONNECTED -> Color(0xFF374151)
+    isPhone && t.fixType == 1 -> Color(0xFF0284C7)
+    isPhone -> Color(0xFF475569)
     t?.fixType == 4 -> Color(0xFF0E8A4E)
     t?.fixType == 5 -> Color(0xFFB06D00)
     t?.fixType == 2 || t?.fixType == 1 -> Color(0xFF1D4ED8)
@@ -99,6 +102,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
   }
   val slaveColor = when {
     t == null || !t.hdgValid -> Color(0xFF374151)
+    isPhone -> Color(0xFF0369A1)
     t.hdgSrc == 1 -> Color(0xFF0E8A4E)
     t.hdgSrc == 2 || t.hdgSrc == 5 -> Color(0xFF0891B2)
     t.hdgSrc == 7 -> Color(0xFF0D9488)
@@ -121,7 +125,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       .padding(horizontal = 8.dp, vertical = 2.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp)
   ) {
-    // Row 1: ANT1 Master fix, MSV, +/-hAcc, LoRa dBm / NTRIP / NO CORR, Rover batt + V
+    // Row 1: ANT1 Master fix (or Phone GPS), MSV, +/-hAcc, LoRa dBm / NTRIP / OFFLINE, Rover batt / PHONE
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -133,12 +137,19 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         hPad = 5.dp
       )
 
-      val masterLine = if (t != null) {
-        val hAccStr = formatAccuracyHeader(t.hAccM.toDouble(), useImperial)
-        val corrStr = formatCorrectionHeader(t.rtcmActiveSrc, t.rssiDbm)
-        "MSV:${t.sv1} $hAccStr $corrStr"
-      } else {
-        "Awaiting 0x81 telemetry"
+      val masterLine = when {
+        t != null && isPhone -> if (t.fixType == 1) {
+          val hAccStr = formatAccuracyHeader(t.hAccM.toDouble(), useImperial)
+          "MSV:${t.sv1} $hAccStr OFFLINE"
+        } else {
+          "Acquiring Phone GNSS..."
+        }
+        t != null -> {
+          val hAccStr = formatAccuracyHeader(t.hAccM.toDouble(), useImperial)
+          val corrStr = formatCorrectionHeader(t.rtcmActiveSrc, t.rssiDbm)
+          "MSV:${t.sv1} $hAccStr $corrStr"
+        }
+        else -> "Awaiting 0x81 telemetry"
       }
       Text(
         text = masterLine,
@@ -153,21 +164,29 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       )
 
       if (t != null) {
-        val battColor = when {
-          t.lowBattery || t.battPct < 20 -> Color(0xFF991B1B)
-          t.battPct < 40 -> Color(0xFF92400E)
-          else -> Color(0xFF1E293B)
+        if (isPhone) {
+          HeaderBadge(
+            text = "PHONE",
+            bg = Color(0xFF1E3A5F),
+            hPad = 5.dp
+          )
+        } else {
+          val battColor = when {
+            t.lowBattery || t.battPct < 20 -> Color(0xFF991B1B)
+            t.battPct < 40 -> Color(0xFF92400E)
+            else -> Color(0xFF1E293B)
+          }
+          val voltStr = String.format(Locale.US, "%.1fV", t.vbatMv / 1000f)
+          HeaderBadge(
+            text = "Rover:${t.battPct}%${if (t.isCharging) "+" else ""} $voltStr",
+            bg = battColor,
+            hPad = 5.dp
+          )
         }
-        val voltStr = String.format(Locale.US, "%.1fV", t.vbatMv / 1000f)
-        HeaderBadge(
-          text = "Rover:${t.battPct}%${if (t.isCharging) "+" else ""} $voltStr",
-          bg = battColor,
-          hPad = 5.dp
-        )
       }
     }
 
-    // Row 2: Heading-source pill, SSV, unit-aware BL, HDG + tag, Diff Age
+    // Row 2: Heading-source pill, SSV, unit-aware BL, HDG + tag, Diff Age (or Phone Compass)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -178,19 +197,28 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         bg = slaveColor,
         hPad = 5.dp
       )
-      val slaveLine = if (t != null) {
-        val hdgStr = if (t.hdgValid || t.trueHdgDeg > 0.01f) {
-          String.format(Locale.US, "%05.1f", t.trueHdgDeg)
-        } else {
-          "---.-"
+      val slaveLine = when {
+        t != null && isPhone -> {
+          val hdgStr = if (t.hdgValid || t.trueHdgDeg > 0.01f) {
+            String.format(Locale.US, "%05.1f", t.trueHdgDeg)
+          } else {
+            "---.-"
+          }
+          "HDG:$hdgStr[${t.hdgSrcTag}] ${t.northReferenceLabel}"
         }
-        val blStr = formatBaselineHeader(t.blLenM.toDouble(), useImperial)
-        val ageStr = if (t.diffAgeS in 0.0f..99.0f) {
-          String.format(Locale.US, " A:%.1fs", t.diffAgeS.coerceAtLeast(0f))
-        } else ""
-        "SSV:${t.sv2} BL:$blStr HDG:$hdgStr[${t.hdgSrcTag}]$ageStr"
-      } else {
-        "SSV:-- BL:-- HDG:---.- [---]"
+        t != null -> {
+          val hdgStr = if (t.hdgValid || t.trueHdgDeg > 0.01f) {
+            String.format(Locale.US, "%05.1f", t.trueHdgDeg)
+          } else {
+            "---.-"
+          }
+          val blStr = formatBaselineHeader(t.blLenM.toDouble(), useImperial)
+          val ageStr = if (t.diffAgeS in 0.0f..99.0f) {
+            String.format(Locale.US, " A:%.1fs", t.diffAgeS.coerceAtLeast(0f))
+          } else ""
+          "SSV:${t.sv2} BL:$blStr HDG:$hdgStr[${t.hdgSrcTag}]$ageStr"
+        }
+        else -> "SSV:-- BL:-- HDG:---.- [---]"
       }
       Text(
         text = slaveLine,
@@ -208,7 +236,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       }
     }
 
-    // Row 3: BLE Link badge + Live Ground Tip Coordinates & Height (persistent across all tabs)
+    // Row 3: BLE Link badge + Live Ground Tip / Phone Coordinates & Height (persistent across all tabs)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -221,7 +249,11 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         hPad = 5.dp,
         vPad = 1.dp
       )
-      HeaderBadge(text = "POS", bg = Color(0xFF1E3A8A), vPad = 1.dp)
+      HeaderBadge(
+        text = if (isPhone) "PHN POS" else "POS",
+        bg = if (isPhone) Color(0xFF0284C7) else Color(0xFF1E3A8A),
+        vPad = 1.dp
+      )
       Text(
         text = if (posTel != null) {
           String.format(Locale.US, "%.8f, %.8f", posTel.tipLat, posTel.tipLon)
@@ -241,7 +273,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f)
       )
-      val hgtStr = if (posTel != null) {
+      val hgtStr = if (posTel != null && (!posTel.isPhoneSource || abs(posTel.tipHeightM) > 0.001)) {
         if (useImperial) {
           String.format(Locale.US, "H:%.2fft", posTel.tipHeightM * METERS_TO_FEET)
         } else {

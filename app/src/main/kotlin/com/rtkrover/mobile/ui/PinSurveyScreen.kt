@@ -240,11 +240,17 @@ fun PinSurveyScreen() {
               modifier = Modifier.fillMaxWidth()
             )
           }
+          val pinStatusText = if (!isConnected && !surveyProg.active && surveyProg.statusMessage == "Idle") {
+            "BLE Rover required for QC Pin Survey"
+          } else {
+            surveyProg.statusMessage
+          }
           Text(
-            text = surveyProg.statusMessage,
-            color = when (surveyProg.lastOk) {
-              true -> Color(0xFF6EE7B7)
-              false -> Color(0xFFFCA5A5)
+            text = pinStatusText,
+            color = when {
+              !isConnected && !surveyProg.active -> Color(0xFF94A3B8)
+              surveyProg.lastOk == true -> Color(0xFF6EE7B7)
+              surveyProg.lastOk == false -> Color(0xFFFCA5A5)
               else -> Color(0xFF93C5FD)
             },
             fontFamily = FontFamily.Monospace,

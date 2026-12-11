@@ -184,6 +184,8 @@ fun SettingsScreen() {
   val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
   val offlineGpsOn by RoverSessionRepository.offlinePhoneGpsEnabled.collectAsState()
   val hasLocPerm by RoverSessionRepository.locationPermissionGranted.collectAsState()
+  val phoneDiag by RoverSessionRepository.phoneDiagnostics.collectAsState()
+  val posSource by RoverSessionRepository.positionSource.collectAsState()
   val logs by RoverSessionRepository.logs.collectAsState()
 
   LaunchedEffect(Unit) {
@@ -429,9 +431,14 @@ fun SettingsScreen() {
     }
 
     // 1b. Offline Phone GPS & Compass (Plan 3)
+    val offlineSummaryPrefix = when {
+      phoneDiag.active -> "ACTIVE (${phoneDiag.provider})"
+      offlineGpsOn -> "AUTO"
+      else -> "OFF"
+    }
     CollapsibleSettingsCard(
       title = "Offline Phone GPS & Compass",
-      summary = "${if (offlineGpsOn) "AUTO" else "OFF"} | Location: ${if (hasLocPerm) "GRANTED" else "NEEDED"}",
+      summary = "$offlineSummaryPrefix | Location: ${if (hasLocPerm) "GRANTED" else "NEEDED"}",
       expanded = offlineGpsExpanded,
       onToggle = { offlineGpsExpanded = !offlineGpsExpanded }
     ) {
@@ -465,6 +472,31 @@ fun SettingsScreen() {
             contentPadding = btnPad
           ) { Text("Grant Location Permission", maxLines = 1, softWrap = false) }
         }
+      }
+      if (phoneDiag.active) {
+        val magAccLabel = when (phoneDiag.magAccuracy) {
+          3 -> "HIGH"
+          2 -> "MED"
+          1 -> "LOW"
+          else -> "UNREL"
+        }
+        val declText = if (phoneDiag.declinationSeeded) {
+          String.format(Locale.US, "%+.1f deg", phoneDiag.declinationDeg)
+        } else {
+          "--"
+        }
+        Text(
+          text = "Src:${posSource.name} | Prov:${phoneDiag.provider} | SVs:${phoneDiag.usedSvs} | ${formatAccuracyHeader(phoneDiag.hAccM.toDouble(), useImperial)}",
+          color = Color(0xFF38BDF8),
+          fontFamily = FontFamily.Monospace,
+          style = MaterialTheme.typography.labelSmall
+        )
+        Text(
+          text = "Hdg:[${phoneDiag.headingSourceTag}] | Decl:$declText | Mag:$magAccLabel",
+          color = Color(0xFF7DD3FC),
+          fontFamily = FontFamily.Monospace,
+          style = MaterialTheme.typography.labelSmall
+        )
       }
       Text(
         text = "Supports offline GIS, NAV, NAV Audio, CMP, and WP capture (PHONE_GPS) when BLE is disconnected. Pauses in background unless NAV Audio is active. PIN QC logging stays BLE Rover-only.",

@@ -3,6 +3,7 @@ package com.rtkrover.mobile
 import com.rtkrover.mobile.rover.PositionSource
 import com.rtkrover.mobile.rover.RoverProtocol
 import com.rtkrover.mobile.rover.RoverTelemetry
+import com.rtkrover.mobile.service.buildDraftWaypointFromTelemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -133,5 +134,46 @@ class PhoneTelemetryMappingTest {
     assertEquals("RTK FIX", decoded.fixLabel)
     assertEquals("DUAL", decoded.hdgSrcTag)
     assertEquals("SLV FIX", decoded.headingStatusLabel)
+  }
+
+  @Test
+  fun draftWaypointTagsPhoneGpsAndPreservesExplicitNotes() {
+    val phnTel = basePhoneTelemetry(fixType = 1, hdgSrc = 7)
+    val autoNoteWp = buildDraftWaypointFromTelemetry(
+      t = phnTel,
+      nextIdx = 0,
+      polyOrder = 1,
+      label = "P1",
+      note = ""
+    )
+    assertEquals("PHONE_GPS", autoNoteWp.posFix)
+    assertEquals("Phone GPS +/-3.6m", autoNoteWp.notes)
+    assertTrue(autoNoteWp.isBoundary)
+
+    val customNoteWp = buildDraftWaypointFromTelemetry(
+      t = phnTel,
+      nextIdx = 1,
+      polyOrder = 0,
+      label = "",
+      note = "Stone corner"
+    )
+    assertEquals("PHONE_GPS", customNoteWp.posFix)
+    assertEquals("WP02", customNoteWp.label)
+    assertEquals("Stone corner", customNoteWp.notes)
+    assertFalse(customNoteWp.isBoundary)
+
+    val roverTel = basePhoneTelemetry(fixType = 4, hdgSrc = 1).copy(
+      isPhoneSource = false,
+      hAccM = 0.014f
+    )
+    val roverWp = buildDraftWaypointFromTelemetry(
+      t = roverTel,
+      nextIdx = 2,
+      polyOrder = 1,
+      label = "C3",
+      note = ""
+    )
+    assertEquals("RTK FIX", roverWp.posFix)
+    assertEquals("", roverWp.notes)
   }
 }

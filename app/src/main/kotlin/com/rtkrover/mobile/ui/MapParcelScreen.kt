@@ -350,31 +350,46 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           drawContext.canvas.nativeCanvas.drawText("BS${t.baseId}", bs.x + 16f, bs.y + 6f, labelPaint)
         }
 
-        // 8. Rover Ground Tip ("R") + hAcc error circle + rotating dual-antenna crossbar
+        // 8. Rover Ground Tip ("R") or Phone GPS ("P") + hAcc halo + heading indicator
         if (t != null && abs(t.tipLat) > 0.0001) {
           val rPt = toScreen(t.tipLat, t.tipLon)
           val mpp = WebMercator.metersPerPixel(t.tipLat, zoom)
           val errPx = (t.hAccM / mpp).toFloat().coerceIn(8f, 160f)
-          drawCircle(color = Color(0x3300FF66), radius = errPx, center = rPt)
-          drawCircle(color = Color(0xFF00FF66), radius = errPx, center = rPt, style = Stroke(width = 2f))
-
-          // Dual-antenna crossbar perpendicular / aligned to true heading
           val hdgRad = t.trueHdgDeg * PI / 180.0
-          val barHalfPx = maxOf((t.blLenM * 0.5 / mpp).toFloat(), 22f).coerceAtMost(70f)
-          val dx = (sin(hdgRad) * barHalfPx).toFloat()
-          val dy = (-cos(hdgRad) * barHalfPx).toFloat()
-          drawLine(
-            color = Color.White,
-            start = Offset(rPt.x - dx, rPt.y - dy),
-            end = Offset(rPt.x + dx, rPt.y + dy),
-            strokeWidth = 4f
-          )
-          // Arrowhead pointing forward heading
-          val tipX = rPt.x + dx * 1.4f
-          val tipY = rPt.y + dy * 1.4f
-          drawLine(color = Color(0xFFFFEA00), start = rPt, end = Offset(tipX, tipY), strokeWidth = 4f)
-          drawCircle(color = Color(0xFF00E676), radius = 10f, center = rPt)
-          drawContext.canvas.nativeCanvas.drawText("R", rPt.x + 14f, rPt.y + 22f, labelPaint)
+          if (t.isPhoneSource) {
+            drawCircle(color = Color(0x3338BDF8), radius = errPx, center = rPt)
+            drawCircle(color = Color(0xFF38BDF8), radius = errPx, center = rPt, style = Stroke(width = 2f))
+            if (t.hdgValid) {
+              val arrowLen = 34f
+              val tipX = rPt.x + (sin(hdgRad) * arrowLen).toFloat()
+              val tipY = rPt.y + (-cos(hdgRad) * arrowLen).toFloat()
+              drawLine(color = Color(0xFF7DD3FC), start = rPt, end = Offset(tipX, tipY), strokeWidth = 4.5f)
+            }
+            drawCircle(color = Color(0xFF0B1016), radius = 13f, center = rPt)
+            drawCircle(color = Color(0xFF38BDF8), radius = 10f, center = rPt)
+            drawCircle(color = Color.White, radius = 10f, center = rPt, style = Stroke(width = 2f))
+            drawContext.canvas.nativeCanvas.drawText("P", rPt.x + 14f, rPt.y + 22f, labelPaint)
+          } else {
+            drawCircle(color = Color(0x3300FF66), radius = errPx, center = rPt)
+            drawCircle(color = Color(0xFF00FF66), radius = errPx, center = rPt, style = Stroke(width = 2f))
+
+            // Dual-antenna crossbar perpendicular / aligned to true heading
+            val barHalfPx = maxOf((t.blLenM * 0.5 / mpp).toFloat(), 22f).coerceAtMost(70f)
+            val dx = (sin(hdgRad) * barHalfPx).toFloat()
+            val dy = (-cos(hdgRad) * barHalfPx).toFloat()
+            drawLine(
+              color = Color.White,
+              start = Offset(rPt.x - dx, rPt.y - dy),
+              end = Offset(rPt.x + dx, rPt.y + dy),
+              strokeWidth = 4f
+            )
+            // Arrowhead pointing forward heading
+            val tipX = rPt.x + dx * 1.4f
+            val tipY = rPt.y + dy * 1.4f
+            drawLine(color = Color(0xFFFFEA00), start = rPt, end = Offset(tipX, tipY), strokeWidth = 4f)
+            drawCircle(color = Color(0xFF00E676), radius = 10f, center = rPt)
+            drawContext.canvas.nativeCanvas.drawText("R", rPt.x + 14f, rPt.y + 22f, labelPaint)
+          }
         }
       }
 
@@ -641,14 +656,27 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
+          val isPhone = telem?.isPhoneSource == true
+          val ctrPrefix = if (isPhone) "CTR P" else "CTR R"
           Surface(
-            color = if (followRover) Color(0xFF0E6E3E) else Color(0xCC111827),
+            color = when {
+              followRover && isPhone -> Color(0xFF0284C7)
+              followRover -> Color(0xFF0E6E3E)
+              else -> Color(0xCC111827)
+            },
             shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, if (followRover) Color(0xFF34D399) else Color(0xFF475569)),
+            border = BorderStroke(
+              width = 1.dp,
+              color = when {
+                followRover && isPhone -> Color(0xFF38BDF8)
+                followRover -> Color(0xFF34D399)
+                else -> Color(0xFF475569)
+              }
+            ),
             modifier = Modifier.clickable { followRover = !followRover }
           ) {
             Text(
-              text = if (followRover) "CTR R: ON" else "CTR R",
+              text = if (followRover) "$ctrPrefix: ON" else ctrPrefix,
               color = Color.White,
               fontWeight = FontWeight.Bold,
               maxLines = 1,

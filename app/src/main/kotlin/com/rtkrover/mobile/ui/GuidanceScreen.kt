@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -604,6 +605,56 @@ internal class NavMapCameraStabilizer {
 }
 
 @Composable
+private fun BoxScope.NavModeOverlayBadges(
+  inBullseye: Boolean,
+  phoneTelem: com.rtkrover.mobile.rover.RoverTelemetry?,
+  useImperial: Boolean
+) {
+  Column(
+    modifier = Modifier
+      .align(Alignment.TopEnd)
+      .padding(4.dp),
+    horizontalAlignment = Alignment.End,
+    verticalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    Surface(
+      color = if (inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
+      shape = MaterialTheme.shapes.small
+    ) {
+      Text(
+        text = if (inBullseye) "BULLSEYE" else "LINE-UP",
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall
+      )
+    }
+    if (phoneTelem != null && phoneTelem.isPhoneSource) {
+      Surface(
+        color = Color(0xDD0284C7),
+        shape = MaterialTheme.shapes.small
+      ) {
+        Text(
+          text = if (phoneTelem.fixType == 1) {
+            "PHONE GPS (+/-${GeodesicNavEngine.formatDistance(phoneTelem.hAccM.toDouble(), useImperial)})"
+          } else {
+            "PHONE NO FIX"
+          },
+          color = Color.White,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+          style = MaterialTheme.typography.labelSmall
+        )
+      }
+    }
+  }
+}
+
+@Composable
 fun GuidanceScreen() {
   val context = LocalContext.current
   RoverSessionRepository.ensureInitialized(context)
@@ -620,6 +671,9 @@ fun GuidanceScreen() {
   val target = guidance.activeTarget
   val tgtGuide = guidance.targetGuidance
   val lineGuide = guidance.lineStakeout
+  val isPhone = telem?.isPhoneSource == true
+  val markerFill = if (isPhone) Color(0xFF38BDF8) else Color(0xFFFFEA00)
+  val markerLabel = if (isPhone) "P" else "R"
 
   val smoother = remember { NavPositionSmoother() }
   val camStabilizer = remember { NavMapCameraStabilizer() }
@@ -763,27 +817,15 @@ fun GuidanceScreen() {
             drawCircle(Color.Black, radius = 8.5.dp.toPx(), center = c)
             drawCircle(Color(0xFF00FF7F), radius = 6.5.dp.toPx(), center = c)
             drawCircle(Color.Black, radius = 10.dp.toPx(), center = Offset(rx, ry))
-            drawCircle(Color(0xFFFFEA00), radius = 7.5.dp.toPx(), center = Offset(rx, ry))
+            drawCircle(markerFill, radius = 7.5.dp.toPx(), center = Offset(rx, ry))
             drawContext.canvas.nativeCanvas.drawText("B", c.x + 10.dp.toPx(), c.y - 6.dp.toPx(), markerPaint)
-            drawContext.canvas.nativeCanvas.drawText("R", rx + 11.dp.toPx(), ry + 12.dp.toPx(), markerPaint)
+            drawContext.canvas.nativeCanvas.drawText(markerLabel, rx + 11.dp.toPx(), ry + 12.dp.toPx(), markerPaint)
           }
-            Surface(
-              color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
-              shape = MaterialTheme.shapes.small,
-              modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-            ) {
-              Text(
-                text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelSmall
-              )
-            }
+            NavModeOverlayBadges(
+              inBullseye = guidance.inBullseye,
+              phoneTelem = telem,
+              useImperial = useImperial
+            )
           }
           Spacer(Modifier.height(4.dp))
           Text(
@@ -1020,7 +1062,7 @@ fun GuidanceScreen() {
             reserveDot(lineX, yB, bOuter)
 
             drawCircle(Color.Black, radius = rOuter, center = Offset(rx, ry))
-            drawCircle(Color(0xFFFFEA00), radius = 8.dp.toPx(), center = Offset(rx, ry))
+            drawCircle(markerFill, radius = 8.dp.toPx(), center = Offset(rx, ry))
             reserveDot(rx, ry, rOuter)
             reserveDot(lineX, yFoot, 4.dp.toPx())
 
@@ -1049,7 +1091,7 @@ fun GuidanceScreen() {
 
             drawAnchorLabel("A", lineX, yA, aOuter, sideSign)
             drawAnchorLabel("B", lineX, yB, bOuter, sideSign)
-            drawAnchorLabel("R", rx, ry, rOuter, rSign)
+            drawAnchorLabel(markerLabel, rx, ry, rOuter, rSign)
 
             // 4. Non-overlapping segment distance labels (XTE, R->B diag, Foot leg, A<->B)
             if (lineGuide != null && lineGuide.valid) {
@@ -1177,23 +1219,11 @@ fun GuidanceScreen() {
               }
             }
           }
-            Surface(
-              color = if (guidance.inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
-              shape = MaterialTheme.shapes.small,
-              modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-            ) {
-              Text(
-                text = if (guidance.inBullseye) "BULLSEYE" else "LINE-UP",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelSmall
-              )
-            }
+            NavModeOverlayBadges(
+              inBullseye = guidance.inBullseye,
+              phoneTelem = telem,
+              useImperial = useImperial
+            )
           }
           Spacer(Modifier.height(4.dp))
           Text(

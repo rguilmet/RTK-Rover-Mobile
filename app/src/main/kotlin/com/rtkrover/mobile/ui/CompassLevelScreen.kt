@@ -135,6 +135,13 @@ fun CompassLevelScreen() {
 
         val blStr = formatBaselineHeader(blLenM.toDouble(), useImperial)
         val blMagText = when {
+          t != null && t.isPhoneSource -> String.format(
+            Locale.US,
+            "Phone Rotation Vector | Decl:%+.1fd | Mag:%s%s",
+            t.phoneDeclinationDeg,
+            t.phoneMagAccuracyLabel,
+            if (t.magAnomaly) " [CAL]" else ""
+          )
           t != null && t.magAnomaly -> String.format(
             Locale.US,
             "BL:%s P:%+.1fd | Mag:%.1fuT [IRON]",
@@ -161,7 +168,11 @@ fun CompassLevelScreen() {
           )
           else -> "BL:-- | Mag:-- uT | Tare:--"
         }
-        val blMagColor = if (t?.magAnomaly == true) Color(0xFFF97316) else Color(0xFF00FFAA)
+        val blMagColor = when {
+          t?.magAnomaly == true -> Color(0xFFF97316)
+          t?.isPhoneSource == true -> Color(0xFF38BDF8)
+          else -> Color(0xFF00FFAA)
+        }
 
         Text(
           text = blMagText,
@@ -184,6 +195,17 @@ fun CompassLevelScreen() {
           "--"
         }
         val baroText = when {
+          t != null && t.isPhoneSource -> if (t.fixType == 1) {
+            String.format(
+              Locale.US,
+              "[PHONE %s] SVs:%d | %s",
+              t.phoneProviderLabel.ifBlank { "GNSS" },
+              t.sv1,
+              formatAccuracyHeader(t.hAccM.toDouble(), useImperial)
+            )
+          } else {
+            "[PHONE SENSORS] Acquiring GNSS fix..."
+          }
           t != null && t.pressureHpa > 100f -> {
             val busTag = if (t.beam10DofValid) {
               if (t.beam10DofBusI2c1) "BEAM I2C1" else "BEAM I2C0"
@@ -217,7 +239,7 @@ fun CompassLevelScreen() {
           overflow = TextOverflow.Ellipsis
         )
 
-        val northRef = if (isConnected && t != null) t.northReferenceLabel else "--"
+        val northRef = if ((isConnected || t?.isPhoneSource == true) && t != null) t.northReferenceLabel else "--"
         val (northBg, northBorder, northText) = when (northRef) {
           "TN" -> Triple(Color(0xFF0F5132), Color(0xFF10B981), Color(0xFF00FF88))
           "MN" -> Triple(Color(0xFF92400E), Color(0xFFF59E0B), Color(0xFFFDE68A))
@@ -441,7 +463,11 @@ fun CompassLevelScreen() {
 
         val dxDeg = rollDeg
         val dyDeg = -pitchDeg
-        val tiltSrc = if (t?.beam10DofValid == true) "BEAM" else "LCD"
+        val tiltSrc = when {
+          t?.isPhoneSource == true -> "PHONE"
+          t?.beam10DofValid == true -> "BEAM"
+          else -> "LCD"
+        }
         Text(
           text = String.format(
             Locale.US,

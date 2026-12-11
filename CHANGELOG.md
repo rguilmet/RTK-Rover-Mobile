@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.22] - 2026-12-11
+### Added & Improved
+- **Plan 3 Phase 3.4 -- Visual Distinction & Offline Screen Integrations (`RoverStatusHeader.kt`, `MapParcelScreen.kt`, `GuidanceScreen.kt`, `CompassLevelScreen.kt`, `WaypointFilesScreen.kt`, `PinSurveyScreen.kt`, `SettingsScreen.kt`):**
+  - Updated `RoverStatusHeader` to display Dodger Blue `PHONE GPS` / `PHONE NO FIX`, `PHN CMP` / `PHN COG` (`[P-CMP]` / `[P-COG]`), `PHN POS`, live phone accuracy/altitude, `MAG!` calibration warnings, and a `PHONE` badge in place of Rover battery telemetry.
+  - Updated `GIS (Map)` (`MapParcelScreen`) and `NAV (Guide)` (`GuidanceScreen`) to render Phone GPS as a distinct **Dodger Blue (`#38BDF8`) dot labeled `"P"`** with translucent blue accuracy halo and heading arrow (no dual-antenna crossbar), `CTR P` center lock, and a `"PHONE GPS (+/-Xm)"` overlay badge on NAV.
+  - Wired `Level (CMP)` (`CompassLevelScreen`) to display live offline Phone Rotation Vector heading (`TN`/`MN`), magnetic declination, mag calibration status, phone GNSS SV count/accuracy, and phone tilt bubble (`[PHONE]`) while keeping BLE Rover calibration controls locked offline.
+  - Tagged offline `WP` draft captures via `buildDraftWaypointFromTelemetry()` as `posFix = "PHONE_GPS"` with automatic `Phone GPS +/-X.Xm` provenance notes (`+ Add Phone GPS Pt` button), kept `PIN` QC Monument Survey strictly locked to connected BLE Rover RTK, and added live `phoneDiagnostics` sensor readouts inside `Setup`.
+
 ## [v0.5.21] - 2026-12-11
 ### Added & Changed
 - **Plan 3 Phase 3.3 -- Dual-Source Telemetry Arbitration, Lifecycle Hook & Source-Aware Breadcrumbs (`RoverCompanionService.kt`, `RoverAppShell.kt`, `MapParcelScreen.kt`):**

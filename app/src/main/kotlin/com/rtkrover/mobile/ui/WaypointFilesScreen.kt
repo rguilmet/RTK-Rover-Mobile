@@ -289,18 +289,20 @@ fun WaypointFilesScreen(onOpenMapTab: () -> Unit) {
             )
           }
 
+          val isPhoneLive = telem?.isPhoneSource == true
+          val canCaptureLive = telem != null && (!isPhoneLive || telem?.fixType == 1)
           Button(
             onClick = { RoverSessionRepository.addDraftPointFromLiveTip(ptLabel, ptBoundary, ptNote) },
-            enabled = telem != null,
+            enabled = canCaptureLive,
             shape = RoverButtonShape,
             colors = ButtonDefaults.buttonColors(
-              containerColor = Color(0xFF0E8A4E),
+              containerColor = if (isPhoneLive) Color(0xFF0284C7) else Color(0xFF0E8A4E),
               contentColor = Color.White,
               disabledContainerColor = Color(0xFF243447),
               disabledContentColor = Color(0xFFCBD5E1)
             ),
             contentPadding = btnPad
-          ) { Text("+ Add Live Pt", maxLines = 1, softWrap = false) }
+          ) { Text(if (isPhoneLive) "+ Add Phone GPS Pt" else "+ Add Live Pt", maxLines = 1, softWrap = false) }
         }
 
         ScrollableActionRow(

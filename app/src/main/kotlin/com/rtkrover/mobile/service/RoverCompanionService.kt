@@ -119,6 +119,35 @@ internal fun appendBreadcrumbIfMoved(
   return appended.takeLast(maxPoints) to true
 }
 
+internal fun buildDraftWaypointFromTelemetry(
+  t: RoverTelemetry,
+  nextIdx: Int,
+  polyOrder: Int,
+  label: String,
+  note: String
+): SurveyWaypoint {
+  val cleanLbl = label.trim().ifBlank { String.format(java.util.Locale.US, "WP%02d", nextIdx + 1) }
+  val resolvedNote = note.trim().ifBlank {
+    if (t.isPhoneSource) {
+      String.format(java.util.Locale.US, "Phone GPS +/-%.1fm", t.hAccM)
+    } else {
+      ""
+    }
+  }
+  return SurveyWaypoint(
+    csvIndex = nextIdx,
+    label = cleanLbl,
+    latitude = t.tipLat,
+    longitude = t.tipLon,
+    elevationM = t.tipHeightM.toFloat(),
+    notes = resolvedNote,
+    polyOrder = polyOrder,
+    isBoundary = polyOrder > 0,
+    posFix = if (t.isPhoneSource) "PHONE_GPS" else t.fixLabel,
+    samples = 1
+  )
+}
+
 enum class StakeoutKind {
   NONE,
   CSV_POINT,
@@ -888,26 +917,21 @@ object RoverSessionRepository {
 
   fun addDraftPointFromLiveTip(label: String, isBoundary: Boolean, note: String): Boolean {
     val t = _telemetry.value ?: return false
+    if (t.isPhoneSource && t.fixType != 1) return false
     if (abs(t.tipLat) < 0.0001 && abs(t.tipLon) < 0.0001) return false
     val cur = _draftWpFile.value
     val nextIdx = cur.points.size
     val maxPoly = cur.points.filter { it.polyOrder > 0 }.maxOfOrNull { it.polyOrder } ?: 0
     val poly = if (isBoundary) maxPoly + 1 else 0
-    val cleanLbl = label.trim().ifBlank { String.format(java.util.Locale.US, "WP%02d", nextIdx + 1) }
-    val wp = SurveyWaypoint(
-      csvIndex = nextIdx,
-      label = cleanLbl,
-      latitude = t.tipLat,
-      longitude = t.tipLon,
-      elevationM = t.tipHeightM.toFloat(),
-      notes = note.trim(),
+    val wp = buildDraftWaypointFromTelemetry(
+      t = t,
+      nextIdx = nextIdx,
       polyOrder = poly,
-      isBoundary = poly > 0,
-      posFix = t.fixLabel,
-      samples = 1
+      label = label,
+      note = note
     )
     _draftWpFile.value = cur.copy(points = cur.points + wp)
-    appendLog("GIS", "Draft +${wp.label} (${if (isBoundary) "B#$poly" else "CTRL"})")
+    appendLog("GIS", "Draft +${wp.label} (${if (isBoundary) "B#$poly" else "CTRL"} | ${wp.posFix})")
     return true
   }
 
