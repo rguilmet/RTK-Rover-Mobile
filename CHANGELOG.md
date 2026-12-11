@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.20] - 2026-12-11
+### Added
+- **Plan 3 Phase 3.2 -- Pure-SDK `PhoneLocationCompassProvider` & Gimbal-Safe Heading Math (`PhoneLocationCompassProvider.kt`, `PhoneHeadingMath.kt`, `RoverProtocol.kt`):**
+  - Extended `RoverTelemetry` cleanly with backwards-compatible defaults (`isPhoneSource`, `phoneMagAccuracy`, `phoneDeclinationDeg`, `phoneProviderLabel`) and `PositionSource` (`NONE`, `ROVER_RTK`, `PHONE_GPS`), mapping offline labels (`PHONE GPS` / `PHONE NO FIX`, `P-CMP` / `P-COG`, `PHN CMP` / `PHN COG`) without altering binary `0x81` decoding.
+  - Added pure-Kotlin `PhoneHeadingMath.kt` providing display-rotation remapping (`ROTATION_0`..`ROTATION_270`), gimbal-safe horizontal forward-vector heading projection (continuous from flat through `90 deg` upright), circular `sin`/`cos` EMA smoothing across `359 <-> 1 deg`, `GeomagneticField` True North declination offset, walking-speed `P-COG` hysteresis (`0.8/1.2 m/s` engage, `< 0.5 m/s` release), and GPS-over-Fused/Network fix filtering.
+  - Added pure-AOSP `PhoneLocationCompassProvider` (`LocationManager`, `GnssStatus.Callback`, `SensorManager`, `DisplayManager`, `GeomagneticField` -- zero Google Play Services) synthesizing live ~8 Hz orientation and 1 Hz GNSS snapshots even indoors before first fix.
+  - Added `PhoneHeadingMathTest` and `PhoneTelemetryMappingTest` JVM unit test suites.
+
 ## [v0.5.19] - 2026-12-11
 ### Added & Improved
 - **Plan 3 Phase 3.1 -- Android 12+ Location Permissions, FGS Guard & Offline GPS Controls (`AndroidManifest.xml`, `RoverCompanionService.kt`, `SettingsScreen.kt`, `MapParcelScreen.kt`, `GuidanceScreen.kt`, `SharedNavMapActionBar.kt`):**

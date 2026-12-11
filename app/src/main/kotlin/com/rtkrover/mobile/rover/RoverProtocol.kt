@@ -20,6 +20,12 @@ object RoverProtocol {
   const val TELEM_PAYLOAD_LEN: Int = 89
 }
 
+enum class PositionSource {
+  NONE,
+  ROVER_RTK,
+  PHONE_GPS
+}
+
 data class RoverTelemetry(
   val uptimeMs: Long,
   val tipLat: Double,
@@ -58,7 +64,11 @@ data class RoverTelemetry(
   val extFlags: Int = 0,
   val magTotalUt: Float = 0f,
   val magTareOffsetDeg: Float = 0f,
-  val pressureHpa: Float = 0f
+  val pressureHpa: Float = 0f,
+  val isPhoneSource: Boolean = false,
+  val phoneMagAccuracy: Int = 3,
+  val phoneDeclinationDeg: Float = 0f,
+  val phoneProviderLabel: String = ""
 ) {
   val magAnomaly: Boolean get() = (flags and (1 shl 0)) != 0
   val baseValid: Boolean get() = (flags and (1 shl 1)) != 0
@@ -91,12 +101,16 @@ data class RoverTelemetry(
   val surveyActive: Boolean get() = (sdFlags and (1 shl 2)) != 0
 
   val fixLabel: String
-    get() = when (fixType) {
-      4 -> "RTK FIX"
-      5 -> "RTK FLOAT"
-      2 -> "DGPS"
-      1 -> "SINGLE"
-      else -> "NO FIX"
+    get() = if (isPhoneSource) {
+      if (fixType == 1) "PHONE GPS" else "PHONE NO FIX"
+    } else {
+      when (fixType) {
+        4 -> "RTK FIX"
+        5 -> "RTK FLOAT"
+        2 -> "DGPS"
+        1 -> "SINGLE"
+        else -> "NO FIX"
+      }
     }
 
   val slaveFixLabel: String
@@ -109,20 +123,35 @@ data class RoverTelemetry(
     }
 
   val hdgSrcTag: String
-    get() = when (hdgSrc) {
-      1 -> "DUAL"
-      2 -> "DFLT"
-      3 -> "DISP"
-      4 -> "GYRO"
-      5 -> "COG"
-      6 -> "HOLD"
-      7 -> "CMP"
-      else -> "---"
+    get() = if (isPhoneSource) {
+      when (hdgSrc) {
+        7 -> "P-CMP"
+        5 -> "P-COG"
+        else -> "---"
+      }
+    } else {
+      when (hdgSrc) {
+        1 -> "DUAL"
+        2 -> "DFLT"
+        3 -> "DISP"
+        4 -> "GYRO"
+        5 -> "COG"
+        6 -> "HOLD"
+        7 -> "CMP"
+        else -> "---"
+      }
     }
 
   val headingStatusLabel: String
     get() {
-      if (!hdgValid) return "HDG ---"
+      if (!hdgValid) return if (isPhoneSource) "PHN HDG ---" else "HDG ---"
+      if (isPhoneSource) {
+        return when (hdgSrc) {
+          7 -> "PHN CMP"
+          5 -> "PHN COG"
+          else -> "PHN HDG ---"
+        }
+      }
       return when (hdgSrc) {
         1 -> "SLV FIX"
         2 -> "SLV FLT"
@@ -133,6 +162,14 @@ data class RoverTelemetry(
         6 -> "HDG HLD"
         else -> "HDG ---"
       }
+    }
+
+  val phoneMagAccuracyLabel: String
+    get() = when (phoneMagAccuracy) {
+      3 -> "HIGH"
+      2 -> "MED"
+      1 -> "LOW"
+      else -> "UNREL"
     }
 
   val rtcmSourceLabel: String
