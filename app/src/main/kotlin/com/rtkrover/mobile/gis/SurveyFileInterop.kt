@@ -28,7 +28,12 @@ data class SurveyWaypoint(
   val tieToPolyOrder: Int = if (polyOrder < 0) -polyOrder else 0,
   val timestamp: String = "",
   val posFix: String = "DESIGN",
-  val samples: Int = 1
+  val samples: Int = 1,
+  val hAccM: Float = 0f,
+  val vAccM: Float = 0f,
+  val hdgFix: String = "NONE",
+  val sats: Int = 0,
+  val trueHeadingDeg: Float = 0f
 ) {
   val isDerived: Boolean get() = label.startsWith("L") || notes.contains("<DERIVED>")
 }
@@ -90,6 +95,11 @@ object SurveyFileInterop {
     var colPoly = -1
     var colTime = -1
     var colFix = -1
+    var colHdgFix = -1
+    var colHAcc = -1
+    var colVAcc = -1
+    var colSats = -1
+    var colTrueHdg = -1
     var colSamples = -1
 
     val out = ArrayList<SurveyWaypoint>(lines.size)
@@ -101,7 +111,8 @@ object SurveyFileInterop {
         val looksLikeHeader = low.contains("label") || low.contains("name") ||
           low.contains("lat") || low.contains("time")
         if (looksLikeHeader) {
-          colElev = -1; colNotes = -1; colPoly = -1; colTime = -1; colFix = -1; colSamples = -1
+          colElev = -1; colNotes = -1; colPoly = -1; colTime = -1; colFix = -1
+          colHdgFix = -1; colHAcc = -1; colVAcc = -1; colSats = -1; colTrueHdg = -1; colSamples = -1
           cols.forEachIndexed { idx, col ->
             val h = col.lowercase(Locale.US)
             when {
@@ -113,6 +124,11 @@ object SurveyFileInterop {
               h.contains("poly") || h.contains("order") || h.contains("seq") -> colPoly = idx
               h.contains("time") -> colTime = idx
               h == "pos_fix" || h == "fix" -> colFix = idx
+              h == "hdg_fix" -> colHdgFix = idx
+              h == "h_acc_m" || h == "h_acc" -> colHAcc = idx
+              h == "v_acc_m" || h == "v_acc" -> colVAcc = idx
+              h == "sats" || h == "sv" -> colSats = idx
+              h == "true_heading_deg" || h == "heading" -> colTrueHdg = idx
               h.contains("sample") -> colSamples = idx
             }
           }
@@ -130,6 +146,11 @@ object SurveyFileInterop {
       val notes = if (colNotes in cols.indices) cols[colNotes] else ""
       val ts = if (colTime in cols.indices) cols[colTime] else ""
       val fix = if (colFix in cols.indices) cols[colFix].ifBlank { "DESIGN" } else "DESIGN"
+      val hdgFix = if (colHdgFix in cols.indices) cols[colHdgFix].ifBlank { "NONE" } else "NONE"
+      val hAccM = if (colHAcc in cols.indices) cols[colHAcc].toFloatOrNull() ?: 0f else 0f
+      val vAccM = if (colVAcc in cols.indices) cols[colVAcc].toFloatOrNull() ?: 0f else 0f
+      val sats = if (colSats in cols.indices) cols[colSats].toIntOrNull() ?: 0 else 0
+      val trueHdgDeg = if (colTrueHdg in cols.indices) cols[colTrueHdg].toFloatOrNull() ?: 0f else 0f
       val samples = if (colSamples in cols.indices) cols[colSamples].toIntOrNull() ?: 1 else 1
 
       var polyOrder = out.size + 1
@@ -182,7 +203,12 @@ object SurveyFileInterop {
           tieToPolyOrder = tieTo,
           timestamp = ts,
           posFix = fix,
-          samples = samples
+          samples = samples,
+          hAccM = hAccM,
+          vAccM = vAccM,
+          hdgFix = hdgFix,
+          sats = sats,
+          trueHeadingDeg = trueHdgDeg
         )
       )
     }
@@ -200,7 +226,14 @@ object SurveyFileInterop {
       append(String.format(Locale.US, "%.9f", wp.longitude)).append(',')
       append(elevStr).append(',')
       append(csvEscape(wp.posFix)).append(',')
-      append("NONE,0.000,0.000,0.0,0,0,0.0,0,0.00,0.00,")
+      append(csvEscape(wp.hdgFix)).append(',')
+      append(String.format(Locale.US, "%.3f", wp.hAccM)).append(',')
+      append(String.format(Locale.US, "%.3f", wp.vAccM)).append(',')
+      append("0.0").append(',')
+      append(wp.sats).append(',')
+      append("0,0.0,0,")
+      append(String.format(Locale.US, "%.2f", wp.trueHeadingDeg)).append(',')
+      append("0.00,")
       append(wp.samples).append(',')
       append(csvEscape(wp.notes)).append(',')
       append(wp.polyOrder).append('\n')
@@ -241,6 +274,8 @@ object SurveyFileInterop {
         .put("label", wp.label)
         .put("poly_order", wp.polyOrder)
         .put("notes", wp.notes)
+        .put("pos_fix", wp.posFix)
+        .put("h_acc_m", wp.hAccM.toDouble())
       features.put(
         JSONObject()
           .put("type", "Feature")
@@ -270,6 +305,8 @@ object SurveyFileInterop {
         val elev = if (c.length() >= 3) c.getDouble(2).toFloat() else null
         val label = props.optString("label").ifBlank { props.optString("name").ifBlank { "PT_${pointOut.size + 1}" } }
         val poly = if (props.has("poly_order")) props.optInt("poly_order") else pointOut.size + 1
+        val posFix = props.optString("pos_fix").ifBlank { "DESIGN" }
+        val hAccM = if (props.has("h_acc_m")) props.optDouble("h_acc_m", 0.0).toFloat() else 0f
         pointOut.add(
           SurveyWaypoint(
             csvIndex = pointOut.size,
@@ -280,7 +317,9 @@ object SurveyFileInterop {
             notes = props.optString("notes"),
             polyOrder = poly,
             isBoundary = poly > 0,
-            tieToPolyOrder = if (poly < 0) -poly else 0
+            tieToPolyOrder = if (poly < 0) -poly else 0,
+            posFix = posFix,
+            hAccM = hAccM
           )
         )
       } else if ((gType == "Polygon" || gType == "LineString") && fallbackOut.isEmpty()) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.5.23] - 2026-12-11
+### Improved
+- **Plan 3 Field Polish -- Header Clarity, Uncluttered NAV Canvas & WP Precision Provenance (`RoverStatusHeader.kt`, `GuidanceScreen.kt`, `SurveyFileInterop.kt`, `RoverCompanionService.kt`):**
+  - Updated Row 1 header text when offline from `OFFLINE` to `ROVER OFFLINE` for unambiguous phone-vs-Rover status.
+  - Removed the redundant floating `PHONE GPS (+/-...)` pill on `NAV (Guide)` that could overlap the target/marker dot, leaving `BULLSEYE` / `LINE-UP` clean while `RoverStatusHeader` displays live `hAcc`.
+  - Extended `SurveyWaypoint` and 20-column CSV/GeoJSON export (`SurveyFileInterop`, `buildDraftWaypointFromTelemetry`) to preserve live `h_acc_m`, `v_acc_m`, `hdg_fix`, `sats`, `true_heading_deg`, UTC `timestamp`, and `(Phone GPS +/-X.Xm)` note provenance alongside `pos_fix = PHONE_GPS`.
+
 ## [v0.5.22] - 2026-12-11
 ### Added & Improved
 - **Plan 3 Phase 3.4 -- Visual Distinction & Offline Screen Integrations (`RoverStatusHeader.kt`, `MapParcelScreen.kt`, `GuidanceScreen.kt`, `CompassLevelScreen.kt`, `WaypointFilesScreen.kt`, `PinSurveyScreen.kt`, `SettingsScreen.kt`):**

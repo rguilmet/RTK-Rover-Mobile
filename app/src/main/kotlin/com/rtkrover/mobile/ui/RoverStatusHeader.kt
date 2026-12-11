@@ -132,7 +132,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       verticalAlignment = Alignment.CenterVertically
     ) {
       HeaderBadge(
-        text = t?.fixLabel ?: if (bleState.phase == FicConnectionPhase.CONNECTED) "NO FIX" else "OFFLINE",
+        text = t?.fixLabel ?: if (bleState.phase == FicConnectionPhase.CONNECTED) "NO FIX" else "ROVER OFFLINE",
         bg = masterColor,
         hPad = 5.dp
       )
@@ -140,7 +140,7 @@ fun RoverStatusHeader(modifier: Modifier = Modifier) {
       val masterLine = when {
         t != null && isPhone -> if (t.fixType == 1) {
           val hAccStr = formatAccuracyHeader(t.hAccM.toDouble(), useImperial)
-          "MSV:${t.sv1} $hAccStr OFFLINE"
+          "MSV:${t.sv1} $hAccStr ROVER OFFLINE"
         } else {
           "Acquiring Phone GNSS..."
         }

@@ -1,5 +1,7 @@
 package com.rtkrover.mobile
 
+import com.rtkrover.mobile.gis.SurveyDataset
+import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.rover.PositionSource
 import com.rtkrover.mobile.rover.RoverProtocol
 import com.rtkrover.mobile.rover.RoverTelemetry
@@ -137,7 +139,7 @@ class PhoneTelemetryMappingTest {
   }
 
   @Test
-  fun draftWaypointTagsPhoneGpsAndPreservesExplicitNotes() {
+  fun draftWaypointTagsPhoneGpsAndRoundTripsPrecisionViaCsv() {
     val phnTel = basePhoneTelemetry(fixType = 1, hdgSrc = 7)
     val autoNoteWp = buildDraftWaypointFromTelemetry(
       t = phnTel,
@@ -148,6 +150,11 @@ class PhoneTelemetryMappingTest {
     )
     assertEquals("PHONE_GPS", autoNoteWp.posFix)
     assertEquals("Phone GPS +/-3.6m", autoNoteWp.notes)
+    assertEquals(3.6f, autoNoteWp.hAccM, 0.001f)
+    assertEquals(5.2f, autoNoteWp.vAccM, 0.001f)
+    assertEquals("P-CMP", autoNoteWp.hdgFix)
+    assertEquals(11, autoNoteWp.sats)
+    assertTrue(autoNoteWp.timestamp.endsWith("Z"))
     assertTrue(autoNoteWp.isBoundary)
 
     val customNoteWp = buildDraftWaypointFromTelemetry(
@@ -159,8 +166,18 @@ class PhoneTelemetryMappingTest {
     )
     assertEquals("PHONE_GPS", customNoteWp.posFix)
     assertEquals("WP02", customNoteWp.label)
-    assertEquals("Stone corner", customNoteWp.notes)
+    assertEquals("Stone corner (Phone GPS +/-3.6m)", customNoteWp.notes)
     assertFalse(customNoteWp.isBoundary)
+
+    // Verify 20-column CSV round-trip retains PHONE_GPS source and live precision radius
+    val csv = SurveyFileInterop.exportRoverCsv(SurveyDataset("phone_recon.csv", listOf(autoNoteWp, customNoteWp)))
+    val parsed = SurveyFileInterop.parseCsv(csv, "phone_recon.csv")
+    assertEquals(2, parsed.waypoints.size)
+    assertEquals("PHONE_GPS", parsed.waypoints[0].posFix)
+    assertEquals(3.6f, parsed.waypoints[0].hAccM, 0.001f)
+    assertEquals(5.2f, parsed.waypoints[0].vAccM, 0.001f)
+    assertEquals("P-CMP", parsed.waypoints[0].hdgFix)
+    assertEquals(11, parsed.waypoints[0].sats)
 
     val roverTel = basePhoneTelemetry(fixType = 4, hdgSrc = 1).copy(
       isPhoneSource = false,
@@ -175,5 +192,6 @@ class PhoneTelemetryMappingTest {
     )
     assertEquals("RTK FIX", roverWp.posFix)
     assertEquals("", roverWp.notes)
+    assertEquals(0.014f, roverWp.hAccM, 0.0001f)
   }
 }

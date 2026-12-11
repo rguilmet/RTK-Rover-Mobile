@@ -605,52 +605,23 @@ internal class NavMapCameraStabilizer {
 }
 
 @Composable
-private fun BoxScope.NavModeOverlayBadges(
-  inBullseye: Boolean,
-  phoneTelem: com.rtkrover.mobile.rover.RoverTelemetry?,
-  useImperial: Boolean
-) {
-  Column(
+private fun BoxScope.NavModeOverlayBadges(inBullseye: Boolean) {
+  Surface(
+    color = if (inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
+    shape = MaterialTheme.shapes.small,
     modifier = Modifier
       .align(Alignment.TopEnd)
-      .padding(4.dp),
-    horizontalAlignment = Alignment.End,
-    verticalArrangement = Arrangement.spacedBy(4.dp)
+      .padding(4.dp)
   ) {
-    Surface(
-      color = if (inBullseye) Color(0xFF0E6E3E) else Color(0xFF1E3A8A),
-      shape = MaterialTheme.shapes.small
-    ) {
-      Text(
-        text = if (inBullseye) "BULLSEYE" else "LINE-UP",
-        color = Color.White,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall
-      )
-    }
-    if (phoneTelem != null && phoneTelem.isPhoneSource) {
-      Surface(
-        color = Color(0xDD0284C7),
-        shape = MaterialTheme.shapes.small
-      ) {
-        Text(
-          text = if (phoneTelem.fixType == 1) {
-            "PHONE GPS (+/-${GeodesicNavEngine.formatDistance(phoneTelem.hAccM.toDouble(), useImperial)})"
-          } else {
-            "PHONE NO FIX"
-          },
-          color = Color.White,
-          fontWeight = FontWeight.Bold,
-          maxLines = 1,
-          softWrap = false,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-          style = MaterialTheme.typography.labelSmall
-        )
-      }
-    }
+    Text(
+      text = if (inBullseye) "BULLSEYE" else "LINE-UP",
+      color = Color.White,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      softWrap = false,
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+      style = MaterialTheme.typography.labelSmall
+    )
   }
 }
 
@@ -821,11 +792,7 @@ fun GuidanceScreen() {
             drawContext.canvas.nativeCanvas.drawText("B", c.x + 10.dp.toPx(), c.y - 6.dp.toPx(), markerPaint)
             drawContext.canvas.nativeCanvas.drawText(markerLabel, rx + 11.dp.toPx(), ry + 12.dp.toPx(), markerPaint)
           }
-            NavModeOverlayBadges(
-              inBullseye = guidance.inBullseye,
-              phoneTelem = telem,
-              useImperial = useImperial
-            )
+            NavModeOverlayBadges(inBullseye = guidance.inBullseye)
           }
           Spacer(Modifier.height(4.dp))
           Text(
@@ -1219,11 +1186,7 @@ fun GuidanceScreen() {
               }
             }
           }
-            NavModeOverlayBadges(
-              inBullseye = guidance.inBullseye,
-              phoneTelem = telem,
-              useImperial = useImperial
-            )
+            NavModeOverlayBadges(inBullseye = guidance.inBullseye)
           }
           Spacer(Modifier.height(4.dp))
           Text(

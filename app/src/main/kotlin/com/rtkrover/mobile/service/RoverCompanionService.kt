@@ -127,12 +127,15 @@ internal fun buildDraftWaypointFromTelemetry(
   note: String
 ): SurveyWaypoint {
   val cleanLbl = label.trim().ifBlank { String.format(java.util.Locale.US, "WP%02d", nextIdx + 1) }
-  val resolvedNote = note.trim().ifBlank {
-    if (t.isPhoneSource) {
-      String.format(java.util.Locale.US, "Phone GPS +/-%.1fm", t.hAccM)
-    } else {
-      ""
-    }
+  val trimmedNote = note.trim()
+  val resolvedNote = if (t.isPhoneSource) {
+    val precTag = String.format(java.util.Locale.US, "Phone GPS +/-%.1fm", t.hAccM)
+    if (trimmedNote.isBlank()) precTag else "$trimmedNote ($precTag)"
+  } else {
+    trimmedNote
+  }
+  val tsFormat = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+    timeZone = java.util.TimeZone.getTimeZone("UTC")
   }
   return SurveyWaypoint(
     csvIndex = nextIdx,
@@ -143,8 +146,14 @@ internal fun buildDraftWaypointFromTelemetry(
     notes = resolvedNote,
     polyOrder = polyOrder,
     isBoundary = polyOrder > 0,
+    timestamp = tsFormat.format(java.util.Date()),
     posFix = if (t.isPhoneSource) "PHONE_GPS" else t.fixLabel,
-    samples = 1
+    samples = 1,
+    hAccM = t.hAccM,
+    vAccM = t.vAccM,
+    hdgFix = if (t.hdgValid) t.hdgSrcTag else "NONE",
+    sats = t.sv1,
+    trueHeadingDeg = if (t.hdgValid) t.trueHdgDeg else 0f
   )
 }
 
