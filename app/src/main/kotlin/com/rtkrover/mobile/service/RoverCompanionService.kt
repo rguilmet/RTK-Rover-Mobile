@@ -1,5 +1,6 @@
 package com.rtkrover.mobile.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,11 +9,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.fic.ble.sdk.FicBleClient
 import com.fic.ble.sdk.FicConnectionPhase
 import com.fic.ble.sdk.FicControlMode
@@ -57,6 +60,40 @@ enum class StakeoutKind {
   CSV_POINT,
   REMOTE_POINT,
   REMOTE_LINE
+}
+
+internal fun locationRequiredPermissions(): Array<String> = arrayOf(
+  Manifest.permission.ACCESS_FINE_LOCATION,
+  Manifest.permission.ACCESS_COARSE_LOCATION
+)
+
+internal fun hasLocationPermission(context: Context): Boolean =
+  ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+internal fun hasBleConnectPermission(context: Context): Boolean =
+  Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+internal fun resolveForegroundServiceTypeMask(
+  sdkInt: Int,
+  includeConnectedDevice: Boolean,
+  includeDataSync: Boolean,
+  includeLocation: Boolean,
+  hasLocationPerm: Boolean
+): Int {
+  if (sdkInt < Build.VERSION_CODES.Q) return 0
+  var mask = 0
+  if (includeConnectedDevice) {
+    mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+  }
+  if (includeDataSync) {
+    mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+  }
+  if (includeLocation && hasLocationPerm) {
+    mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+  }
+  return mask
 }
 
 internal fun shouldAutoStartNtrip(
@@ -234,6 +271,12 @@ object RoverSessionRepository {
   private val _geigerEnabled = MutableStateFlow(true)
   val geigerEnabled: StateFlow<Boolean> = _geigerEnabled.asStateFlow()
 
+  private val _offlinePhoneGpsEnabled = MutableStateFlow(true)
+  val offlinePhoneGpsEnabled: StateFlow<Boolean> = _offlinePhoneGpsEnabled.asStateFlow()
+
+  private val _locationPermissionGranted = MutableStateFlow(false)
+  val locationPermissionGranted: StateFlow<Boolean> = _locationPermissionGranted.asStateFlow()
+
   private val _surveyedPins = MutableStateFlow<List<SurveyedPinRecord>>(emptyList())
   val surveyedPins: StateFlow<List<SurveyedPinRecord>> = _surveyedPins.asStateFlow()
 
@@ -271,6 +314,8 @@ object RoverSessionRepository {
       datasetsDir = File(appCtx.filesDir, "datasets").apply { mkdirs() }
       prefs = appCtx.getSharedPreferences("rover_companion_prefs", Context.MODE_PRIVATE)
       _autoStartNtrip.value = prefs.getBoolean("auto_start_ntrip", true)
+      _offlinePhoneGpsEnabled.value = prefs.getBoolean("offline_phone_gps_enabled", true)
+      _locationPermissionGranted.value = hasLocationPermission(appCtx)
       _surveyedPins.value = fieldBookStore.loadAllDesc()
       refreshLocalWaypointFiles()
       prefs.getString("last_dataset_file", null)?.let { lastFile ->
@@ -883,6 +928,20 @@ object RoverSessionRepository {
     audioEngine.geigerEnabled = enabled
   }
 
+  fun setOfflinePhoneGpsEnabled(enabled: Boolean) {
+    _offlinePhoneGpsEnabled.value = enabled
+    if (::prefs.isInitialized) {
+      prefs.edit().putBoolean("offline_phone_gps_enabled", enabled).apply()
+    }
+    appendLog("GPS", "Offline Phone GPS -> ${if (enabled) "ON" else "OFF"}")
+  }
+
+  fun refreshLocationPermission(context: Context): Boolean {
+    val granted = hasLocationPermission(context.applicationContext)
+    _locationPermissionGranted.value = granted
+    return granted
+  }
+
   fun setRtcmMode(mode: String) {
     scope.launch {
       val req = JSONObject().put("mode", mode)
@@ -1183,10 +1242,15 @@ class RoverCompanionService : Service() {
     const val ACTION_DISCONNECT = "com.rtkrover.mobile.action.DISCONNECT"
     const val ACTION_START_NTRIP = "com.rtkrover.mobile.action.START_NTRIP"
     const val ACTION_STOP_NTRIP = "com.rtkrover.mobile.action.STOP_NTRIP"
+    const val ACTION_START_OFFLINE_AUDIO = "com.rtkrover.mobile.action.START_OFFLINE_AUDIO"
+    const val ACTION_STOP_OFFLINE_AUDIO = "com.rtkrover.mobile.action.STOP_OFFLINE_AUDIO"
 
     fun dispatchAction(context: Context, action: String) {
       val intent = Intent(context, RoverCompanionService::class.java).apply { this.action = action }
-      if (action == ACTION_DISCONNECT || action == ACTION_STOP_NTRIP) {
+      if (action == ACTION_DISCONNECT ||
+        action == ACTION_STOP_NTRIP ||
+        action == ACTION_STOP_OFFLINE_AUDIO
+      ) {
         context.startService(intent)
       } else {
         context.startForegroundService(intent)
@@ -1199,19 +1263,19 @@ class RoverCompanionService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var lastNotifMs: Long = 0L
   private var lastNotifTitle: String = ""
+  private var offlineAudioActive: Boolean = false
 
   override fun onCreate() {
     super.onCreate()
     RoverSessionRepository.ensureInitialized(this)
     createNotificationChannel()
     val notif = buildNotification("Initializing BLE companion...", "")
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-      startForeground(NOTIF_ID, notif, fgsType)
-    } else {
-      startForeground(NOTIF_ID, notif)
-    }
+    promoteForeground(
+      notif = notif,
+      includeConnectedDevice = hasBleConnectPermission(this),
+      includeDataSync = true,
+      includeLocation = false
+    )
 
     notifyJob = scope.launch {
       launch { RoverSessionRepository.bleClient.connectionState.collect { refreshNotification() } }
@@ -1223,10 +1287,17 @@ class RoverCompanionService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_START_CONNECT -> {
+        promoteForeground(
+          notif = currentNotificationSnapshot(),
+          includeConnectedDevice = hasBleConnectPermission(this),
+          includeDataSync = true,
+          includeLocation = offlineAudioActive
+        )
         syncWakeLock(RoverSessionRepository.wakeLockEnabled.value)
         RoverSessionRepository.bleClient.connect()
       }
       ACTION_DISCONNECT -> {
+        offlineAudioActive = false
         RoverSessionRepository.ntripClient.stop()
         RoverSessionRepository.setPhoneAudioEnabled(false)
         RoverSessionRepository.bleClient.disconnect()
@@ -1241,8 +1312,84 @@ class RoverCompanionService : Service() {
       ACTION_STOP_NTRIP -> {
         RoverSessionRepository.ntripClient.stop()
       }
+      ACTION_START_OFFLINE_AUDIO -> {
+        val hasLoc = RoverSessionRepository.refreshLocationPermission(this)
+        val blePhase = RoverSessionRepository.bleClient.connectionState.value.phase
+        if (!hasLoc) {
+          RoverSessionRepository.appendLog("FGS", "Offline audio skipped (missing location permission)")
+          if (blePhase == FicConnectionPhase.DISCONNECTED && !isNtripActive()) {
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+          }
+        } else {
+          offlineAudioActive = true
+          syncWakeLock(RoverSessionRepository.wakeLockEnabled.value)
+          promoteForeground(
+            notif = buildNotification("RTK-Rover Offline Nav (Phone GPS)", "Audio guidance active"),
+            includeConnectedDevice = (blePhase != FicConnectionPhase.DISCONNECTED && hasBleConnectPermission(this)),
+            includeDataSync = true,
+            includeLocation = true
+          )
+          refreshNotification()
+        }
+      }
+      ACTION_STOP_OFFLINE_AUDIO -> {
+        offlineAudioActive = false
+        val blePhase = RoverSessionRepository.bleClient.connectionState.value.phase
+        if (blePhase == FicConnectionPhase.DISCONNECTED && !isNtripActive()) {
+          releaseWakeLock()
+          stopForeground(STOP_FOREGROUND_REMOVE)
+          stopSelf()
+        } else {
+          promoteForeground(
+            notif = currentNotificationSnapshot(),
+            includeConnectedDevice = hasBleConnectPermission(this),
+            includeDataSync = true,
+            includeLocation = false
+          )
+          refreshNotification()
+        }
+      }
     }
     return START_STICKY
+  }
+
+  private fun isNtripActive(): Boolean {
+    val phase = RoverSessionRepository.ntripClient.status.value.phase
+    return phase == NtripPhase.CONNECTING ||
+      phase == NtripPhase.STREAMING ||
+      phase == NtripPhase.RETRY_WAIT
+  }
+
+  private fun promoteForeground(
+    notif: Notification,
+    includeConnectedDevice: Boolean,
+    includeDataSync: Boolean,
+    includeLocation: Boolean
+  ) {
+    val fgsType = resolveForegroundServiceTypeMask(
+      sdkInt = Build.VERSION.SDK_INT,
+      includeConnectedDevice = includeConnectedDevice,
+      includeDataSync = includeDataSync,
+      includeLocation = includeLocation,
+      hasLocationPerm = hasLocationPermission(this)
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && fgsType != 0) {
+      startForeground(NOTIF_ID, notif, fgsType)
+    } else {
+      startForeground(NOTIF_ID, notif)
+    }
+  }
+
+  private fun currentNotificationSnapshot(): Notification {
+    val ble = RoverSessionRepository.bleClient.connectionState.value
+    val title = when {
+      ble.phase == FicConnectionPhase.CONNECTED -> "RTK-Rover Connected (MTU ${ble.mtu})"
+      ble.phase == FicConnectionPhase.DISCONNECTED && offlineAudioActive -> "RTK-Rover Offline Nav (Phone GPS)"
+      else -> ble.statusMessage
+    }
+    return buildNotification(title, "")
   }
 
   override fun onDestroy() {
@@ -1258,8 +1405,9 @@ class RoverCompanionService : Service() {
     val tel = RoverSessionRepository.telemetry.value
     val ntrip: NtripStatus = RoverSessionRepository.ntripClient.status.value
 
-    val title = when (ble.phase) {
-      FicConnectionPhase.CONNECTED -> "RTK-Rover Connected (MTU ${ble.mtu})"
+    val title = when {
+      ble.phase == FicConnectionPhase.CONNECTED -> "RTK-Rover Connected (MTU ${ble.mtu})"
+      ble.phase == FicConnectionPhase.DISCONNECTED && offlineAudioActive -> "RTK-Rover Offline Nav (Phone GPS)"
       else -> ble.statusMessage
     }
     val sub = buildString {

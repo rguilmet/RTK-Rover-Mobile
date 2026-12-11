@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.19] - 2026-12-11
+### Added & Improved
+- **Plan 3 Phase 3.1 -- Android 12+ Location Permissions, FGS Guard & Offline GPS Controls (`AndroidManifest.xml`, `RoverCompanionService.kt`, `SettingsScreen.kt`, `MapParcelScreen.kt`, `GuidanceScreen.kt`, `SharedNavMapActionBar.kt`):**
+  - Removed the legacy `maxSdkVersion="30"` cap on `ACCESS_FINE_LOCATION` and added `ACCESS_COARSE_LOCATION` + `FOREGROUND_SERVICE_LOCATION` with `connectedDevice|dataSync|location` declared on `RoverCompanionService`.
+  - Added `resolveForegroundServiceTypeMask()` and `ACTION_START_OFFLINE_AUDIO` / `ACTION_STOP_OFFLINE_AUDIO` in `RoverCompanionService` so `FOREGROUND_SERVICE_TYPE_LOCATION` is only asserted on API 34+ when runtime location permission is granted, keeping BLE/NTRIP connections crash-free when location is denied.
+  - Added persisted `offlinePhoneGpsEnabled` preference (`Auto Offline GPS` toggle + live Location permission status and grant button inside `Setup`) and compact non-blocking `OfflinePhoneGpsPermissionBanner` prompts on `GIS (Map)` and `NAV (Guide)` when disconnected.
+  - Added `OfflinePermissionAndFgsTest` JVM unit tests covering permission requirements and API-level foreground service type masking.
+
 ## [v0.5.18] - 2026-12-03
 ### Improved & Added
 - **Compass & Level Sensor Parity & Layout Fit (`CompassLevelScreen.kt`, `RoverProtocol.kt`):**

@@ -404,24 +404,30 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
         drawContext.canvas.nativeCanvas.drawText("N", nCenter.x, nCenter.y + badgeR + 10.dp.toPx(), nPaint)
       }
 
-      // Empty Offline MBTiles Hint Banner
-      if (layer == BaseMapLayer.OFFLINE_MBTILES && mbTilesName == null) {
-        Surface(
-          modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 52.dp),
-          color = Color(0xDD92400E),
-          shape = MaterialTheme.shapes.small
-        ) {
-          Text(
-            text = "No .mbtiles archive loaded - tap Import GIS/MBT",
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-          )
+      // Top-Center Banners (Offline Phone GPS Permission + Empty MBTiles Hint)
+      Column(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .padding(top = 46.dp, start = 8.dp, end = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        OfflinePhoneGpsPermissionBanner()
+        if (layer == BaseMapLayer.OFFLINE_MBTILES && mbTilesName == null) {
+          Surface(
+            color = Color(0xDD92400E),
+            shape = MaterialTheme.shapes.small
+          ) {
+            Text(
+              text = "No .mbtiles archive loaded - tap Import GIS/MBT",
+              color = Color.White,
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+          }
         }
       }
 

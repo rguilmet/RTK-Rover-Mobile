@@ -53,6 +53,7 @@ import com.fic.ble.sdk.FicControlMode
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.service.RoverCompanionService
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.service.locationRequiredPermissions
 import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -181,7 +182,13 @@ fun SettingsScreen() {
   val phoneAudio by RoverSessionRepository.phoneAudioEnabled.collectAsState()
   val ttsOn by RoverSessionRepository.ttsEnabled.collectAsState()
   val geigerOn by RoverSessionRepository.geigerEnabled.collectAsState()
+  val offlineGpsOn by RoverSessionRepository.offlinePhoneGpsEnabled.collectAsState()
+  val hasLocPerm by RoverSessionRepository.locationPermissionGranted.collectAsState()
   val logs by RoverSessionRepository.logs.collectAsState()
+
+  LaunchedEffect(Unit) {
+    RoverSessionRepository.refreshLocationPermission(context)
+  }
 
   val isConnected = conn.phase == FicConnectionPhase.CONNECTED
   val btnPad = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -254,8 +261,14 @@ fun SettingsScreen() {
       RoverCompanionService.dispatchAction(context, RoverCompanionService.ACTION_START_CONNECT)
     }
   }
+  val locPermLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) {
+    RoverSessionRepository.refreshLocationPermission(context)
+  }
 
   var bleExpanded by remember { mutableStateOf(true) }
+  var offlineGpsExpanded by remember { mutableStateOf(!hasLocPerm) }
   var ntripExpanded by remember { mutableStateOf(true) }
   var radioExpanded by remember { mutableStateOf(false) }
   var loggingExpanded by remember { mutableStateOf(false) }
@@ -413,6 +426,51 @@ fun SettingsScreen() {
           modifier = Modifier.weight(1f)
         ) { Text("Snap + Health", maxLines = 1, softWrap = false) }
       }
+    }
+
+    // 1b. Offline Phone GPS & Compass (Plan 3)
+    CollapsibleSettingsCard(
+      title = "Offline Phone GPS & Compass",
+      summary = "${if (offlineGpsOn) "AUTO" else "OFF"} | Location: ${if (hasLocPerm) "GRANTED" else "NEEDED"}",
+      expanded = offlineGpsExpanded,
+      onToggle = { offlineGpsExpanded = !offlineGpsExpanded }
+    ) {
+      StateToggleButton(
+        label = "Auto Offline GPS",
+        active = offlineGpsOn,
+        onClick = { RoverSessionRepository.setOfflinePhoneGpsEnabled(!offlineGpsOn) },
+        modifier = Modifier.fillMaxWidth()
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Location Permission: ${if (hasLocPerm) "GRANTED" else "NOT GRANTED"}",
+          color = if (hasLocPerm) Color(0xFF4ADE80) else Color(0xFFFBBF24),
+          fontFamily = FontFamily.Monospace,
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.weight(1f)
+        )
+        if (!hasLocPerm) {
+          Spacer(Modifier.width(8.dp))
+          Button(
+            onClick = { locPermLauncher.launch(locationRequiredPermissions()) },
+            shape = RoverButtonShape,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = Color(0xFF0284C7),
+              contentColor = Color.White
+            ),
+            contentPadding = btnPad
+          ) { Text("Grant Location Permission", maxLines = 1, softWrap = false) }
+        }
+      }
+      Text(
+        text = "Supports offline GIS, NAV, NAV Audio, CMP, and WP capture (PHONE_GPS) when BLE is disconnected. Pauses in background unless NAV Audio is active. PIN QC logging stays BLE Rover-only.",
+        color = Color(0xFF94A3B8),
+        style = MaterialTheme.typography.bodySmall
+      )
     }
 
     // 2. Cellular NTRIP Client

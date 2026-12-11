@@ -7,8 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -17,14 +19,18 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +43,7 @@ import com.rtkrover.mobile.gis.SurveyDataset
 import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.service.RoverSessionRepository
+import com.rtkrover.mobile.service.locationRequiredPermissions
 import com.rtkrover.mobile.ui.theme.RoverButtonShape
 import java.io.File
 import java.util.Locale
@@ -55,6 +62,67 @@ private fun queryImportDisplayName(context: Context, uri: Uri): String {
     }
   }
   return uri.lastPathSegment ?: "import"
+}
+
+/**
+ * Compact non-blocking prompt shown on GIS (`Map`) and NAV (`Guide`) tabs when BLE
+ * is disconnected, offline Phone GPS is enabled, and Android Location permission is not yet granted.
+ */
+@Composable
+fun OfflinePhoneGpsPermissionBanner(modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  RoverSessionRepository.ensureInitialized(context)
+
+  val conn by RoverSessionRepository.bleClient.connectionState.collectAsState()
+  val offlineGpsOn by RoverSessionRepository.offlinePhoneGpsEnabled.collectAsState()
+  val hasLocPerm by RoverSessionRepository.locationPermissionGranted.collectAsState()
+
+  LaunchedEffect(Unit) {
+    RoverSessionRepository.refreshLocationPermission(context)
+  }
+
+  val permLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) {
+    RoverSessionRepository.refreshLocationPermission(context)
+  }
+
+  if (conn.phase == FicConnectionPhase.CONNECTED || !offlineGpsOn || hasLocPerm) return
+
+  Surface(
+    modifier = modifier,
+    color = Color(0xDD0C2438),
+    border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+    shape = MaterialTheme.shapes.small
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = "Offline Phone GPS needs Location",
+        color = Color(0xFFE0F2FE),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false)
+      )
+      Button(
+        onClick = { permLauncher.launch(locationRequiredPermissions()) },
+        shape = RoverButtonShape,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = Color(0xFF0284C7),
+          contentColor = Color.White
+        ),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+      ) {
+        Text("Enable", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+      }
+    }
+  }
 }
 
 /**

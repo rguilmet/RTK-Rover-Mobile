@@ -646,6 +646,8 @@ fun GuidanceScreen() {
         .padding(8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+    OfflinePhoneGpsPermissionBanner(modifier = Modifier.fillMaxWidth())
+
     // 1. TOP CARD (Directly below persistent header): Expanded Unified Nav Guidance Canvas
     Card(
       modifier = Modifier
