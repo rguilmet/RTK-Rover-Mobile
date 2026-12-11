@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rtkrover.mobile.service.RoverSessionRepository
 import kotlin.math.PI
 import kotlin.math.cos
@@ -77,6 +80,26 @@ fun RoverAppShell() {
     view.keepScreenOn = keepScreenOn
     onDispose {
       view.keepScreenOn = false
+    }
+  }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_START -> {
+          RoverSessionRepository.refreshLocationPermission(context)
+          RoverSessionRepository.setAppInForeground(true)
+        }
+        Lifecycle.Event.ON_STOP -> {
+          RoverSessionRepository.setAppInForeground(false)
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
     }
   }
 

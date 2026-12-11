@@ -31,6 +31,8 @@ import com.rtkrover.mobile.fieldbook.SurveyedPinRecord
 import com.rtkrover.mobile.gis.SurveyDataset
 import com.rtkrover.mobile.gis.SurveyFileInterop
 import com.rtkrover.mobile.gis.SurveyWaypoint
+import com.rtkrover.mobile.location.PhoneLocationCompassProvider
+import com.rtkrover.mobile.location.PhoneSensorDiagnostics
 import com.rtkrover.mobile.map.BaseMapLayer
 import com.rtkrover.mobile.map.MapTileManager
 import com.rtkrover.mobile.nav.BullseyeHysteresis
@@ -41,6 +43,7 @@ import com.rtkrover.mobile.ntrip.NtripClient
 import com.rtkrover.mobile.ntrip.NtripConfig
 import com.rtkrover.mobile.ntrip.NtripPhase
 import com.rtkrover.mobile.ntrip.NtripStatus
+import com.rtkrover.mobile.rover.PositionSource
 import com.rtkrover.mobile.rover.RoverProtocol
 import com.rtkrover.mobile.rover.RoverTelemetry
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +57,67 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
+
+data class BreadcrumbPoint(
+  val lat: Double,
+  val lon: Double,
+  val isPhoneSource: Boolean,
+  val segmentBreak: Boolean = false
+)
+
+internal fun shouldRunPhoneSensors(
+  blePhase: FicConnectionPhase,
+  offlinePhoneGpsEnabled: Boolean,
+  hasLocationPerm: Boolean,
+  appInForeground: Boolean,
+  phoneAudioEnabled: Boolean
+): Boolean =
+  blePhase != FicConnectionPhase.CONNECTED &&
+    offlinePhoneGpsEnabled &&
+    hasLocationPerm &&
+    (appInForeground || phoneAudioEnabled)
+
+internal fun shouldRunOfflineAudioForegroundService(
+  blePhase: FicConnectionPhase,
+  offlinePhoneGpsEnabled: Boolean,
+  hasLocationPerm: Boolean,
+  appInForeground: Boolean,
+  phoneAudioEnabled: Boolean
+): Boolean =
+  blePhase != FicConnectionPhase.CONNECTED &&
+    offlinePhoneGpsEnabled &&
+    hasLocationPerm &&
+    !appInForeground &&
+    phoneAudioEnabled
+
+internal fun appendBreadcrumbIfMoved(
+  existing: List<BreadcrumbPoint>,
+  lat: Double,
+  lon: Double,
+  isPhoneSource: Boolean,
+  forceSegmentBreak: Boolean,
+  maxPoints: Int = 1500
+): Pair<List<BreadcrumbPoint>, Boolean> {
+  if (!lat.isFinite() || !lon.isFinite()) return existing to false
+  if (abs(lat) < 0.0001 && abs(lon) < 0.0001) return existing to false
+  val minStepM = if (isPhoneSource) 1.5 else 0.25
+  val last = existing.lastOrNull()
+  val sourceChanged = last != null && last.isPhoneSource != isPhoneSource
+  val needsBreak = forceSegmentBreak || sourceChanged || last == null
+  if (!needsBreak) {
+    val (de, dn) = GeodesicNavEngine.latLonToLocalEnuMeters(last.lat, last.lon, lat, lon)
+    if (de * de + dn * dn < minStepM * minStepM) {
+      return existing to false
+    }
+  }
+  val appended = existing + BreadcrumbPoint(
+    lat = lat,
+    lon = lon,
+    isPhoneSource = isPhoneSource,
+    segmentBreak = needsBreak
+  )
+  return appended.takeLast(maxPoints) to true
+}
 
 enum class StakeoutKind {
   NONE,
@@ -218,13 +282,26 @@ object RoverSessionRepository {
     private set
   lateinit var fieldBookStore: FieldBookStore
     private set
+  lateinit var phoneLocationProvider: PhoneLocationCompassProvider
+    private set
+  private lateinit var appContext: Context
   private lateinit var datasetsDir: File
   private lateinit var prefs: SharedPreferences
 
   private val bullseyeHysteresis = BullseyeHysteresis()
+  private val sourceSyncLock = Any()
 
   private val _telemetry = MutableStateFlow<RoverTelemetry?>(null)
   val telemetry: StateFlow<RoverTelemetry?> = _telemetry.asStateFlow()
+
+  private val _positionSource = MutableStateFlow(PositionSource.NONE)
+  val positionSource: StateFlow<PositionSource> = _positionSource.asStateFlow()
+
+  val phoneDiagnostics: StateFlow<PhoneSensorDiagnostics>
+    get() = phoneLocationProvider.diagnostics
+
+  private val _appInForeground = MutableStateFlow(true)
+  val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
 
   private val _logs = MutableStateFlow<List<FicLogEvent>>(emptyList())
   val logs: StateFlow<List<FicLogEvent>> = _logs.asStateFlow()
@@ -247,8 +324,8 @@ object RoverSessionRepository {
   private val _activeGuidance = MutableStateFlow(LiveGuidanceSnapshot())
   val activeGuidance: StateFlow<LiveGuidanceSnapshot> = _activeGuidance.asStateFlow()
 
-  private val _breadcrumbs = MutableStateFlow<List<Pair<Double, Double>>>(emptyList())
-  val breadcrumbs: StateFlow<List<Pair<Double, Double>>> = _breadcrumbs.asStateFlow()
+  private val _breadcrumbs = MutableStateFlow<List<BreadcrumbPoint>>(emptyList())
+  val breadcrumbs: StateFlow<List<BreadcrumbPoint>> = _breadcrumbs.asStateFlow()
 
   private val _baseMapLayer = MutableStateFlow(BaseMapLayer.SATELLITE)
   val baseMapLayer: StateFlow<BaseMapLayer> = _baseMapLayer.asStateFlow()
@@ -298,12 +375,17 @@ object RoverSessionRepository {
   @Volatile private var lineAudioFadeM: Double = 10.0
   @Volatile private var autoNtripTriggeredForSession: Boolean = false
   @Volatile private var roverSettingsReceivedForSession: Boolean = false
+  @Volatile private var roverTelemetryLatest: RoverTelemetry? = null
+  @Volatile private var phoneTelemetryLatest: RoverTelemetry? = null
+  @Volatile private var pendingBreadcrumbBreak: Boolean = false
+  @Volatile private var offlineAudioFgsDispatched: Boolean = false
 
   fun ensureInitialized(context: Context) {
     if (initialized) return
     synchronized(this) {
       if (initialized) return
       val appCtx = context.applicationContext
+      appContext = appCtx
       bleClient = FicBleClient(appCtx)
       ntripClient = NtripClient(bleClient.streamChannel) { msg ->
         appendLog("NTRIP", msg)
@@ -311,6 +393,11 @@ object RoverSessionRepository {
       tileManager = MapTileManager(appCtx)
       audioEngine = StakeoutAudioEngine(appCtx)
       fieldBookStore = FieldBookStore(appCtx)
+      phoneLocationProvider = PhoneLocationCompassProvider(
+        context = appCtx,
+        onTelemetry = { tel -> onPhoneTelemetryReceived(tel) },
+        onLog = { tag, msg -> appendLog(tag, msg) }
+      )
       datasetsDir = File(appCtx.filesDir, "datasets").apply { mkdirs() }
       prefs = appCtx.getSharedPreferences("rover_companion_prefs", Context.MODE_PRIVATE)
       _autoStartNtrip.value = prefs.getBoolean("auto_start_ntrip", true)
@@ -344,7 +431,25 @@ object RoverSessionRepository {
             if (_autoStartNtrip.value) {
               ntripClient.stop()
             }
-          } else if (connState.phase == FicConnectionPhase.CONNECTED) {
+          }
+          if (connState.phase != FicConnectionPhase.CONNECTED) {
+            synchronized(sourceSyncLock) {
+              val wasRover = (_positionSource.value == PositionSource.ROVER_RTK)
+              roverTelemetryLatest = null
+              if (wasRover) {
+                pendingBreadcrumbBreak = true
+                bullseyeHysteresis.reset()
+                _telemetry.value = phoneTelemetryLatest
+                _positionSource.value = if (phoneTelemetryLatest != null) {
+                  PositionSource.PHONE_GPS
+                } else {
+                  PositionSource.NONE
+                }
+              }
+            }
+            syncPhoneSensorState()
+          } else {
+            syncPhoneSensorState()
             maybeAutoStartNtrip()
           }
         }
@@ -353,9 +458,7 @@ object RoverSessionRepository {
         bleClient.extFrames.collect { frame ->
           if (frame.msgId == RoverProtocol.MSG_ROVER_TELEM) {
             RoverTelemetry.decode(frame.payload)?.let { tel ->
-              _telemetry.value = tel
-              recordBreadcrumb(tel)
-              recomputeGuidance(tel)
+              onRoverTelemetryReceived(tel)
             }
           } else if (frame.msgId == RoverProtocol.MSG_EVT_ROVER_SURVEY_RESULT) {
             handleSurveyResultEvent(frame.payloadAsString())
@@ -408,6 +511,123 @@ object RoverSessionRepository {
             ) {
               setLocalStakePoint(wps[wpIdx], StakeoutKind.CSV_POINT)
             }
+          }
+        }
+      }
+    }
+    syncPhoneSensorState()
+  }
+
+  private fun onRoverTelemetryReceived(tel: RoverTelemetry) {
+    synchronized(sourceSyncLock) {
+      if (this::phoneLocationProvider.isInitialized) {
+        phoneLocationProvider.stop()
+      }
+      if (offlineAudioFgsDispatched && this::appContext.isInitialized) {
+        offlineAudioFgsDispatched = false
+        runCatching {
+          RoverCompanionService.dispatchAction(appContext, RoverCompanionService.ACTION_STOP_OFFLINE_AUDIO)
+        }
+      }
+      if (_positionSource.value == PositionSource.PHONE_GPS) {
+        pendingBreadcrumbBreak = true
+        bullseyeHysteresis.reset()
+        appendLog("POS", "Handover PHONE_GPS -> ROVER_RTK")
+      }
+      phoneTelemetryLatest = null
+      roverTelemetryLatest = tel
+      _positionSource.value = PositionSource.ROVER_RTK
+      _telemetry.value = tel
+    }
+    recordBreadcrumb(tel)
+    recomputeGuidance(tel)
+  }
+
+  private fun onPhoneTelemetryReceived(tel: RoverTelemetry) {
+    val accepted = synchronized(sourceSyncLock) {
+      if (!initialized) return@synchronized false
+      if (bleClient.connectionState.value.phase == FicConnectionPhase.CONNECTED || !_offlinePhoneGpsEnabled.value) {
+        return@synchronized false
+      }
+      if (_positionSource.value == PositionSource.ROVER_RTK) {
+        pendingBreadcrumbBreak = true
+        bullseyeHysteresis.reset()
+        appendLog("POS", "Handover ROVER_RTK -> PHONE_GPS")
+      }
+      phoneTelemetryLatest = tel
+      _positionSource.value = PositionSource.PHONE_GPS
+      _telemetry.value = tel
+      true
+    }
+    if (!accepted) return
+    if (tel.fixType == 1) {
+      recordBreadcrumb(tel)
+      recomputeGuidance(tel)
+    }
+  }
+
+  fun setAppInForeground(inForeground: Boolean) {
+    if (_appInForeground.value == inForeground) return
+    _appInForeground.value = inForeground
+    syncPhoneSensorState()
+  }
+
+  private fun syncPhoneSensorState() {
+    if (!initialized) return
+    val blePhase = bleClient.connectionState.value.phase
+    val shouldRun = shouldRunPhoneSensors(
+      blePhase = blePhase,
+      offlinePhoneGpsEnabled = _offlinePhoneGpsEnabled.value,
+      hasLocationPerm = _locationPermissionGranted.value,
+      appInForeground = _appInForeground.value,
+      phoneAudioEnabled = _phoneAudioEnabled.value
+    )
+    val shouldFgs = shouldRunOfflineAudioForegroundService(
+      blePhase = blePhase,
+      offlinePhoneGpsEnabled = _offlinePhoneGpsEnabled.value,
+      hasLocationPerm = _locationPermissionGranted.value,
+      appInForeground = _appInForeground.value,
+      phoneAudioEnabled = _phoneAudioEnabled.value
+    )
+
+    synchronized(sourceSyncLock) {
+      if (shouldRun) {
+        phoneLocationProvider.start()
+        if (_positionSource.value == PositionSource.NONE) {
+          _positionSource.value = PositionSource.PHONE_GPS
+        }
+      } else {
+        phoneLocationProvider.stop()
+        phoneTelemetryLatest = null
+        if (blePhase != FicConnectionPhase.CONNECTED) {
+          if (_positionSource.value == PositionSource.PHONE_GPS) {
+            pendingBreadcrumbBreak = true
+          }
+          if (_telemetry.value?.isPhoneSource == true) {
+            _telemetry.value = null
+          }
+          if (_positionSource.value != PositionSource.ROVER_RTK) {
+            _positionSource.value = PositionSource.NONE
+          }
+          if (!_phoneAudioEnabled.value) {
+            audioEngine.updateFrame(null)
+          }
+        }
+      }
+
+      if (this::appContext.isInitialized) {
+        if (shouldFgs && !offlineAudioFgsDispatched) {
+          offlineAudioFgsDispatched = true
+          runCatching {
+            RoverCompanionService.dispatchAction(appContext, RoverCompanionService.ACTION_START_OFFLINE_AUDIO)
+          }.onFailure {
+            offlineAudioFgsDispatched = false
+            appendLog("FGS", "Offline audio FGS start failed: ${it.message}")
+          }
+        } else if (!shouldFgs && offlineAudioFgsDispatched) {
+          offlineAudioFgsDispatched = false
+          runCatching {
+            RoverCompanionService.dispatchAction(appContext, RoverCompanionService.ACTION_STOP_OFFLINE_AUDIO)
           }
         }
       }
@@ -901,6 +1121,7 @@ object RoverSessionRepository {
   }
 
   fun clearBreadcrumbs() {
+    pendingBreadcrumbBreak = false
     _breadcrumbs.value = emptyList()
   }
 
@@ -916,6 +1137,7 @@ object RoverSessionRepository {
           .onSuccess { appendLog("AUDIO", "Rover speaker -> ${nextAudio.wireValue}") }
       }
     }
+    syncPhoneSensorState()
   }
 
   fun setTtsEnabled(enabled: Boolean) {
@@ -934,11 +1156,13 @@ object RoverSessionRepository {
       prefs.edit().putBoolean("offline_phone_gps_enabled", enabled).apply()
     }
     appendLog("GPS", "Offline Phone GPS -> ${if (enabled) "ON" else "OFF"}")
+    syncPhoneSensorState()
   }
 
   fun refreshLocationPermission(context: Context): Boolean {
     val granted = hasLocationPermission(context.applicationContext)
     _locationPermissionGranted.value = granted
+    syncPhoneSensorState()
     return granted
   }
 
@@ -1174,14 +1398,18 @@ object RoverSessionRepository {
   }
 
   private fun recordBreadcrumb(tel: RoverTelemetry) {
-    if (abs(tel.tipLat) < 0.0001 && abs(tel.tipLon) < 0.0001) return
-    val list = _breadcrumbs.value
-    val last = list.lastOrNull()
-    if (last != null) {
-      val (de, dn) = GeodesicNavEngine.latLonToLocalEnuMeters(last.first, last.second, tel.tipLat, tel.tipLon)
-      if (de * de + dn * dn < 0.25 * 0.25) return
+    if (tel.isPhoneSource && tel.fixType != 1) return
+    val (updated, added) = appendBreadcrumbIfMoved(
+      existing = _breadcrumbs.value,
+      lat = tel.tipLat,
+      lon = tel.tipLon,
+      isPhoneSource = tel.isPhoneSource,
+      forceSegmentBreak = pendingBreadcrumbBreak
+    )
+    if (added) {
+      pendingBreadcrumbBreak = false
+      _breadcrumbs.value = updated
     }
-    _breadcrumbs.value = (list + (tel.tipLat to tel.tipLon)).takeLast(1500)
   }
 
   private fun recomputeGuidance(tel: RoverTelemetry) {

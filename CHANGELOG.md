@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.5.21] - 2026-12-11
+### Added & Changed
+- **Plan 3 Phase 3.3 -- Dual-Source Telemetry Arbitration, Lifecycle Hook & Source-Aware Breadcrumbs (`RoverCompanionService.kt`, `RoverAppShell.kt`, `MapParcelScreen.kt`):**
+  - Wired `PhoneLocationCompassProvider` into `RoverSessionRepository` with deterministic `ROVER_RTK` priority override on first `0x81` BLE telemetry frame, immediate stale Rover coordinate clear and fallback to `PHONE_GPS` on BLE disconnect, and `positionSource` / `phoneDiagnostics` state flows.
+  - Added `LifecycleEventObserver` (`ON_START` / `ON_STOP`) in `RoverAppShell.kt` driving `setAppInForeground()` so Phone GPS & Compass pause automatically when backgrounded unless NAV Audio Guidance is active (starting/stopping `RoverCompanionService` `ACTION_START_OFFLINE_AUDIO` / `ACTION_STOP_OFFLINE_AUDIO` cleanly).
+  - Replaced `Pair<Double, Double>` breadcrumbs with structured `BreadcrumbPoint(lat, lon, isPhoneSource, segmentBreak)` (`1.5 m` Phone GPS step filter vs `0.25 m` Rover RTK step filter), inserting automatic `segmentBreak` splits and `BullseyeHysteresis.reset()` across source handovers, and updated `MapParcelScreen.kt` to render broken blue (`#60A5FA`) vs cyan-mint (`#40FFD8`) segments.
+  - Added `DualSourceArbitrationTest` JVM unit tests covering sensor/FGS gating and breadcrumb handover segmentation.
+
 ## [v0.5.20] - 2026-12-11
 ### Added
 - **Plan 3 Phase 3.2 -- Pure-SDK `PhoneLocationCompassProvider` & Gimbal-Safe Heading Math (`PhoneLocationCompassProvider.kt`, `PhoneHeadingMath.kt`, `RoverProtocol.kt`):**

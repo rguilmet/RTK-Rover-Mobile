@@ -297,14 +297,19 @@ fun MapParcelScreen(onOpenGuideTab: () -> Unit) {
           )
         }
 
-        // 5. GNSS breadcrumbs
+        // 5. GNSS breadcrumbs (segment-broken across PHONE_GPS <-> ROVER_RTK handovers)
         if (breadcrumbs.size >= 2) {
-          val trackPath = Path()
-          breadcrumbs.forEachIndexed { i, (lat, lon) ->
-            val p = toScreen(lat, lon)
-            if (i == 0) trackPath.moveTo(p.x, p.y) else trackPath.lineTo(p.x, p.y)
+          for (i in 1 until breadcrumbs.size) {
+            val prev = breadcrumbs[i - 1]
+            val cur = breadcrumbs[i]
+            if (cur.segmentBreak || cur.isPhoneSource != prev.isPhoneSource) continue
+            drawLine(
+              color = if (cur.isPhoneSource) Color(0xFF60A5FA) else Color(0xFF40FFD8),
+              start = toScreen(prev.lat, prev.lon),
+              end = toScreen(cur.lat, cur.lon),
+              strokeWidth = 2.5f
+            )
           }
-          drawPath(trackPath, color = Color(0xFF40FFD8), style = Stroke(width = 2.5f))
         }
 
         // 6. Parcel waypoints
