@@ -1,6 +1,6 @@
 # RTK-Rover-Mobile
 
-Native Kotlin + Jetpack Compose Android companion app for the [RTK_Rover](https://github.com/rguilmet/RTK_Rover) Waveshare ESP32-S3-Touch-LCD-3.5B GNSS field rover, communicating via **FICP v1.0.0** over BLE 5.0 (`Field_Instrument_Core`).
+Native Kotlin + Jetpack Compose Android companion app for the [RTK_Rover](https://github.com/rguilmet/RTK-Rover) Waveshare ESP32-S3-Touch-LCD-3.5B GNSS field rover, communicating via **FICP v1.0.0** over BLE 5.0 (`Field_Instrument_Core`).
 
 ## Modules & Features (`v0.5.23`)
 
@@ -40,6 +40,18 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 & "$env:ANDROID_HOME\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-## Privacy Note
+## Privacy & Security Hooks
 
 Do not hardcode private RTK2go emails, parcel coordinates, or survey records into source code. Runtime NTRIP credentials are populated from the connected Rover's `MSG_STATE_SNAPSHOT_RSP` (`0x11`) or entered interactively on-device.
+
+```powershell
+# Install pre-push secret scanner & run check_secrets.py v2.0.0
+python scripts/install_git_hooks.py
+python scripts/check_secrets.py
+```
+
+## Licensing & Attribution
+
+* **Android Companion & BLE SDK (`:app`, `:fic-ble-sdk`, `scripts/`):** Licensed under the [MIT License](LICENSE).
+* **Authored Documentation (`docs/`):** Licensed under [Creative Commons Attribution 4.0 International (CC-BY-4.0)](https://creativecommons.org/licenses/by/4.0/).
+* **Author Attribution:** Roland Guilmet (`rguilmet`) -- see [`CITATION.cff`](CITATION.cff).

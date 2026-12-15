@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "RTK-Rover-Mobile: Android Companion App & FICP BLE SDK for RTK Rover"
+message: "If you use this Android companion app, BLE FICP SDK, or documentation, please cite it using the metadata below. Code is MIT licensed; authored documentation is CC-BY-4.0 licensed."
+type: software
+authors:
+  - family-names: "Guilmet"
+    given-names: "Roland"
+    alias: "rguilmet"
+repository-code: "https://github.com/rguilmet/RTK-Rover-Mobile"
+url: "https://github.com/rguilmet/RTK-Rover-Mobile"
+license: "MIT"
+version: "0.5.23"
+date-released: "2026-12-15"
+keywords:
+  - "android"
+  - "kotlin"
+  - "jetpack-compose"
+  - "ble"
+  - "rtk-gnss"
